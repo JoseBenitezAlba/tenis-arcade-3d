@@ -210,7 +210,13 @@ func _on_quick_match(surface: String, diff: int, sets: int, tod: int, style: int
 		"tod": tod, 
 	})
 
+# La carrera creada en el menu no llegaba a Main si no habia guardado previo: se toma del menu.
+func _sync_career() -> void :
+	if menus != null and menus.career != null:
+		career = menus.career
+
 func _on_career_match() -> void :
+	_sync_career()
 	if career.data.tour == null:
 		if not career.can_enter():
 			menus.show_hub("Todavía no puedes inscribirte: revisa la semana y la energía.", false)
@@ -369,6 +375,7 @@ func _tourney_resolve(win: bool, M) -> void :
 	menus.show_tourney(tourney, msg)
 
 func _on_training() -> void :
+	_sync_career()
 	if career == null:
 		return
 	training_view = TrainingView.new()
