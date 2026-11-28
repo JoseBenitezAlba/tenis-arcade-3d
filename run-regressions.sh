@@ -47,4 +47,9 @@ run serve_cooldown_regression
 run support_stability_metrics
 run input_and_cpu
 run miss_transition_metrics
+run side_change_return_regression
+run serve_line_interpolation
+run point_auto_advance
+run step_cadence_regression
+run screen_axis_keyboard
 printf 'Finished. Read all logs, known preparation residual and exit-resource warnings in continuity note.\n'

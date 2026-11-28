@@ -34,6 +34,7 @@ var exc: = 0.0
 var force_ovation: = false
 var vis_acc: = 0.0
 var n: = 0
+var night: = false
 
 const SHIRTS: = ["#e2413a", "#f2c230", "#2f7fe0", "#3fb05c", "#f2f2f0", "#e06a2f", "#b45ad9", "#2fc4c4", "#ff8fb1", "#1f4fa8", "#d9d04a", "#e8e8e8", "#d93f7f", "#35b8e0", "#f07a3c", "#7fd14a"]
 
@@ -45,7 +46,7 @@ func _mat() -> StandardMaterial3D:
 	var m: = StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(0.78, 0.76, 0.74)
+	m.albedo_color = Color(0.46, 0.47, 0.52) if night else Color(0.78, 0.76, 0.74)
 	return m
 
 func build() -> void :
@@ -261,9 +262,17 @@ func _add_person(p0: Vector3, rot: Basis, r: int, c: int, org: Vector3, rng: Ran
 	elif prng.randf() < 0.08:
 		col = Color(MUTED[prng.randi_range(0, MUTED.size() - 1)])
 	col = col.lerp(Color(0.24, 0.22, 0.21), prng.randf_range(0.36, 0.56))
+	var skin: Color = Color(SKINS[prng.randi_range(0, SKINS.size() - 1)])
+	var pants: Color = Color(PANTS[prng.randi_range(0, PANTS.size() - 1)]).lerp(Color(0.18, 0.18, 0.22), prng.randf_range(0.0, 0.2))
+	if night:
+		# Penumbra de grada nocturna: baja saturación y valores oscuros para
+		# que los bloques de colores no canten en los cambios de lado.
+		col = col.lerp(Color(0.13, 0.15, 0.19), 0.42).darkened(0.18)
+		skin = skin.darkened(0.38)
+		pants = pants.darkened(0.30)
 	shirt_cols.append(col)
-	skin_cols.append(Color(SKINS[prng.randi_range(0, SKINS.size() - 1)]))
-	pants_cols.append(Color(PANTS[prng.randi_range(0, PANTS.size() - 1)]).lerp(Color(0.18, 0.18, 0.22), prng.randf_range(0.0, 0.2)))
+	skin_cols.append(skin)
+	pants_cols.append(pants)
 	empty.append(r == 6 or prng.randf() < 0.09)
 	var CAPS: = ["#e8e4da", "#d94f3d", "#3f7fd9", "#2f3644", "#e8b53a"]
 	cap_ok.append(prng.randf() < 0.32 and not empty[empty.size() - 1])

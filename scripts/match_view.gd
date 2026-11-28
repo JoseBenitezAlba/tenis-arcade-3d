@@ -46,10 +46,20 @@ var fill_light: DirectionalLight3D
 var night_mode: bool = false
 
 const CAM_MODES: = [
-	{"pos": Vector3(0, 3.3, -8.3), "fov": 40.0, "look_y": -0.5},
-	{"pos": Vector3(0, 10.5, -21.4), "fov": 19.46, "look_y": -0.78},
+	# 4.8 m detrás de la línea de fondo: el hueco libre antes de la grada.
+	# Así los dos lados comparten altura, distancia y FOV exactos y la cámara
+	# no queda dentro de la grada al cambiar de lado.
+	{"pos": Vector3(0, 3.0, -4.8), "fov": 50.0, "look_y": 0.2},
+	{"pos": Vector3(0, 4.0, -4.8), "fov": 60.0, "look_y": -1.2},
 ]
 var cam_mode: = 1
+
+static func camera_pose(mode: int, near: bool) -> Dictionary:
+	# Misma altura, distancia y FOV en los dos lados: solo se refleja Z sobre
+	# la red. Es la única fuente de verdad para cámara, también en tests.
+	var cc: Dictionary = CAM_MODES[mode]
+	var z: float = float(cc["pos"].z) if near else 2.0 * NZ - float(cc["pos"].z)
+	return {"pos": Vector3(cc["pos"].x, cc["pos"].y, z), "fov": cc["fov"], "look_y": cc["look_y"]}
 var hud: MatchHUD
 var sfx: SoundKit
 var dust_pool: = []
@@ -68,6 +78,23 @@ func _make_ring_tex() -> ImageTexture:
 			var a: = clampf(1.0 - absf(r - 0.75) / 0.24, 0.0, 1.0)
 			img.set_pixel(x, y, Color(1, 1, 1, a))
 	return ImageTexture.create_from_image(img)
+
+func _set_char_layers(n: Node) -> void:
+	if n is VisualInstance3D:
+		n.layers = 3
+	for c in n.get_children():
+		_set_char_layers(c)
+
+func _build_char_rim() -> void:
+	# Luz de contorno fría solo para los personajes (capa 2). Los focos de
+	# pista siguen iluminando la escena; esto separa al jugador del fondo.
+	var rim: = DirectionalLight3D.new()
+	rim.light_color = Color("#9fd4ff")
+	rim.light_energy = 0.55
+	rim.light_cull_mask = 2
+	rim.shadow_enabled = false
+	rim.rotation_degrees = Vector3(-18, 200, 0)
+	add_child(rim)
 
 func _build_hit_fx() -> void :
 	var glow: = TexGen.glow_texture()
@@ -118,6 +145,8 @@ func spawn_hit_fx(pos: Vector3, spd: float, kind: String, charge: float = 1.0) -
 		col = Color(1.0, 0.55, 0.28)
 	elif kind == "serve":
 		col = Color(0.72, 0.95, 1.0)
+	elif kind == "perfect":
+		col = Color(1.0, 0.78, 0.18)
 	for f in hit_fx:
 		if f.life <= 0.0:
 			f.life = f.max * lerpf(0.8, 1.15, clampf(p, 0.0, 1.0))
@@ -281,8 +310,6 @@ var _closeup_ok: = false
 var _closeup_delay: = 0.0
 var _was_closeup: = false
 var _cam_near: = true
-var _far_dressing: Array = []
-var _fd_hidden: = false
 var _sweep_t: = 0.0
 var _tut_n: = 0
 var _idle_ball_t: = 0.0
@@ -297,6 +324,7 @@ var _last_games: = [0, 0]
 var _last_pts: = [0, 0]
 var _last_sf: = 0
 var point_hot: = 0
+var perfect_t: = 0.0
 var cam_look: = Vector3(0, 1.0, 11.885)
 var _line_armed: = false
 var _hint_hidden: = false
@@ -341,21 +369,9 @@ func _ready() -> void :
 	add_child(fill_light)
 	add_child(court)
 	crowd = CrowdFX.new()
+	crowd.night = night_mode
 	add_child(crowd)
 	crowd.build()
-	# Zocalo del fondo y primeras filas de la grada lejana (z 29.35-30.6). En la mitad
-	# lejana con camara de pista se ocultan: el plano cercano las rebanaba en arcos curvos
-	# visibles y la camara no llega a verlas. Muro y tablones (z <= 29.37) quedan visibles.
-	var stack: Array = [court, crowd]
-	while stack.size() > 0:
-		var nd: Node = stack.pop_back()
-		for ch in nd.get_children():
-			stack.append(ch)
-		if nd is MeshInstance3D:
-			var gz: float = nd.global_position.z
-			if gz > 29.35 and gz < 30.6:
-				_far_dressing.append(nd)
-
 	sfx = SoundKit.new()
 	add_child(sfx)
 	_amb = AudioStreamPlayer.new()
@@ -370,6 +386,8 @@ func _ready() -> void :
 	rigs = [PlayerFig.new(0, true), PlayerFig.new(cpu_look_i, false)]
 	for r in rigs:
 		add_child(r)
+		_set_char_layers(r)
+	_build_char_rim()
 	_build_hit_fx()
 
 
@@ -589,12 +607,12 @@ func _ready() -> void :
 		skid_pool.append({"m": sk, "mat": skm, "life": 0.0, "max": 4.5})
 
 	cam = Camera3D.new()
-	var cc: Dictionary = CAM_MODES[cam_mode]
-	cam.position = cc["pos"]
-	cam.fov = cc["fov"]
-	cam.near = 16.0 if cam_mode == 1 else 0.05
+	var cp: Dictionary = camera_pose(cam_mode, sim.pl[0].near)
+	cam.position = cp["pos"]
+	cam.fov = cp["fov"]
+	cam.near = 0.05
 	add_child(cam)
-	cam.look_at(Vector3(0, cc["look_y"], NZ))
+	cam.look_at(Vector3(0, cp["look_y"], NZ))
 	cam.make_current()
 
 	hud = MatchHUD.new()
@@ -803,7 +821,7 @@ func _unhandled_input(event: InputEvent) -> void :
 	if event.is_action_pressed("camera") and not demo:
 		cam_mode = (cam_mode + 1) % CAM_MODES.size()
 		# Corte directo al nuevo modo: el vuelo interpolado cruzaba la grada.
-		var ncc: Dictionary = CAM_MODES[cam_mode]
+		var ncc: Dictionary = camera_pose(cam_mode, sim.pl[0].near)
 		cam.position = ncc["pos"]
 		cam.fov = ncc["fov"]
 		cam_look = Vector3(sim.ball.x * (0.025 if cam_mode == 1 else 0.2), ncc["look_y"], NZ)
@@ -903,6 +921,7 @@ func _physics_process(dt: float) -> void :
 
 		if Input.is_action_just_released("hit"):
 			sim.inp.hit_rel = true
+	perfect_t = maxf(0.0, perfect_t - dt)
 	if hitstop_t > 0.0:
 		hitstop_t -= dt
 	else:
@@ -1102,7 +1121,7 @@ func _physics_process(dt: float) -> void :
 
 
 		step_t[i] = maxf(0.0, step_t[i] - dt)
-		if (rigs[i].eff_sp if i < rigs.size() else pv.speed) > 2.2 and pv.recov <= 0.0 and step_t[i] <= 0.0:
+		if sim.state in ["play", "serve"] and (rigs[i].eff_sp if i < rigs.size() else pv.speed) > 2.2 and pv.recov <= 0.0 and step_t[i] <= 0.0:
 			sfx.play(sfx.surf_name("step", surface), 0.22 if i == 0 else 0.15)
 			step_t[i] = step_interval(pv.speed)
 		elif pv.speed <= 2.2:
@@ -1229,10 +1248,13 @@ func _physics_process(dt: float) -> void :
 			var f: float = float(i) / trail.size()
 
 			t.m.scale = Vector3.ONE * (0.45 + 0.55 * f) * (0.8 + 0.7 * heat)
+			var pcol: Color = Color(1.0, 0.78, 0.18)
+			var pk: float = clampf(perfect_t / 0.45, 0.0, 1.0)
 			t.mat.albedo_color = Color(0.88, 1.0, 0.35).lerp(Color(1, 1, 1), heat).lerp(Color(1.0, 0.82, 0.25), hb * 0.55)
-			t.mat.albedo_color.a = (0.07 + (0.26 + 0.42 * heat) * f) * (1.0 + 0.6 * hb)
+			t.mat.albedo_color = t.mat.albedo_color.lerp(pcol, pk * 0.85)
+			t.mat.albedo_color.a = (0.07 + (0.26 + 0.42 * heat) * f) * (1.0 + 0.6 * hb) * (1.0 + pk * 0.8)
 			t.mat.emission = t.mat.albedo_color
-			t.mat.emission_energy_multiplier = 0.3 + 0.7 * heat + 0.5 * hb
+			t.mat.emission_energy_multiplier = 0.3 + 0.7 * heat + 0.5 * hb + pk * 1.2
 			var tsc: float = (0.25 + 0.75 * f) * (1.0 + (0.35 * heat + 0.15 * hb) * f)
 			t.m.scale = Vector3(tsc, tsc, tsc)
 		else:
@@ -1308,9 +1330,11 @@ func _physics_process(dt: float) -> void :
 	else:
 
 
-		var cc: Dictionary = CAM_MODES[cam_mode]
-		var target_x: float = clampf(sim.ball.x * 0.06 + sim.pl[0].x * 0.04, -0.6, 0.6) if cam_mode == 1 else clampf(sim.ball.x * 0.35 + sim.pl[0].x * 0.15, -2.6, 2.6)
-		goal_pos = Vector3(target_x, cc["pos"].y, cc["pos"].z if sim.pl[0].near else 2.0 * NZ - cc["pos"].z)
+		var cc: Dictionary = camera_pose(cam_mode, sim.pl[0].near)
+		# La cámara está cerca de la línea de fondo: debe seguir la X del
+		# jugador para no dejarlo pegado al borde de la pantalla.
+		var target_x: float = clampf(sim.ball.x * 0.15 + sim.pl[0].x * 0.85, -3.0, 3.0) if cam_mode == 1 else clampf(sim.ball.x * 0.35 + sim.pl[0].x * 0.75, -3.4, 3.4)
+		goal_pos = Vector3(target_x, cc["pos"].y, cc["pos"].z)
 		goal_fov = cc["fov"]
 		goal_look = Vector3(sim.ball.x * (0.025 if cam_mode == 1 else 0.2), cc["look_y"], NZ)
 
@@ -1349,15 +1373,9 @@ func _physics_process(dt: float) -> void :
 		cam.position.z = goal_pos.z + randf_range(-1.0, 1.0) * shake * 0.38
 	elif shake > 0.0:
 		shake = maxf(0.0, shake - dt)
-	# Mitad lejana (modo pista): la posicion espejada queda empotrada en la grada del fondo
-	# (z~32); el plano cercano recorta esa grada, su zocalo y el muro/tablones de ese fondo
-	# (z 28.8-29.4, a 2.7-3.3m), que si no asoman como banda en el borde inferior.
-	cam.near = 0.05 if closeup else (16.0 if cam_mode == 1 else (4.0 if not sim.pl[0].near else 0.05))
-	var fd_hide: bool = cam_mode == 0 and not sim.pl[0].near and not closeup and not replaying
-	if fd_hide != _fd_hidden:
-		_fd_hidden = fd_hide
-		for m in _far_dressing:
-			m.visible = not fd_hide
+	# La cámara está en el hueco libre tras la línea de fondo, delante de la
+	# grada: no hace falta recortar geometría con un plano cercano grande.
+	cam.near = 0.05
 	cam.look_at(cam_look)
 	if fill_light != null:
 		var fgoal: float = (0.95 if closeup else 0.0) if night_mode else 0.0
@@ -1387,8 +1405,8 @@ func _physics_process(dt: float) -> void :
 		hint_t -= dt
 		if hint_t <= 0.0:
 			hud.set_hint("")
-	elif not demo and sim.state == "point" and not sim.match_over and sim.state_t > 0.8:
-		hud.set_hint("GOLPE: siguiente punto" if touch_ui else "ESPACIO / A: siguiente punto")
+	elif not demo and sim.state == "point" and not sim.match_over and sim.state_t > 0.35:
+		hud.set_hint("GOLPE: siguiente punto" if touch_ui else "ESPACIO / A: saltar espera")
 	elif not demo and _tut_n < 2 and sim.state == "serve" and sim.M.server == 0 and sim.serve_stage != "hit":
 		_tut_seen = true
 		if touch_ui:
@@ -1412,17 +1430,9 @@ func _physics_process(dt: float) -> void :
 		hud.serve_meter.scale = Vector2.ONE
 		hud.set_meter_label("SAQUE")
 		hud.serve_meter_update(sq if sim.serve_stage == "toss" else 0.0)
-	elif not demo and sim.state == "play" and ((sim.pl[0].charging and sim.pl[0].charge > 0.12) or _meter_hold > 0.0):
-		if sim.pl[0].charging and sim.pl[0].charge > 0.12:
-			_meter_hold = 0.3
-		else:
-			_meter_hold = maxf(0.0, _meter_hold - dt)
-		var mp: Vector2 = cam.unproject_position(Vector3(sim.pl[0].x, 1.6, sim.pl[0].z))
-		hud.serve_meter.position = Vector2(clampf(mp.x + 72.0, 20.0, 1240.0), clampf(mp.y - 30.0, 40.0, 580.0))
-		hud.serve_meter.scale = Vector2(0.65, 0.45)
-		hud.set_meter_label("FUERZA")
-		hud.serve_meter_update(sim.pl[0].charge)
-	elif not demo:
+	else:
+		# La barra vertical es solo del saque. Durante el peloteo estorba y
+		# tapa la lectura de la bola.
 		hud.serve_meter_hide()
 	_hitch_log_t = maxf(0.0, _hitch_log_t - dt)
 	var _el: float = (Time.get_ticks_usec() - _perf_t0) / 1000.0
@@ -1522,10 +1532,10 @@ func _end_replay() -> void :
 	replaying = false
 	rec.clear()
 	hud.hide_replay()
-	var cc: Dictionary = CAM_MODES[cam_mode]
-	cam.position = Vector3(cc["pos"].x, cc["pos"].y, cc["pos"].z if sim.pl[0].near else 2.0 * NZ - cc["pos"].z)
+	var cc: Dictionary = camera_pose(cam_mode, sim.pl[0].near)
+	cam.position = cc["pos"]
 	cam.fov = cc["fov"]
-	cam.near = 16.0 if cam_mode == 1 else 0.05
+	cam.near = 0.05
 	cam.look_at(Vector3(0, cc["look_y"], NZ))
 
 func _pts_line() -> String:
@@ -1634,18 +1644,18 @@ static func crowd_point_plan(txt: String, rally_hits: int) -> Array:
 
 
 	if txt == "PUNTO" and rally_hits >= 10:
-		out.append(["ovation", clampf(0.72 + rally_hits * 0.012, 0.72, 1.0)])
+		out.append(["ovation", clampf(0.50 + rally_hits * 0.008, 0.50, 0.68)])
 		if rally_hits >= 16:
-			out.append(["applause", 0.9])
+			out.append(["applause", 0.55])
 	if txt == "PUNTO" and rally_hits >= 3 and rally_hits < 10:
 
-		out.append(["applause", clampf(0.24 + rally_hits * 0.035, 0.24, 0.6)])
+		out.append(["applause", clampf(0.20 + rally_hits * 0.025, 0.20, 0.45)])
 	elif txt == "JUEGO":
-		out.append(["ovation", 0.8])
+		out.append(["ovation", 0.58])
 	elif txt == "SET":
-		out.append(["ovation", 1.0])
+		out.append(["ovation", 0.68])
 	elif txt == "PARTIDO":
-		out.append(["ovation", 1.0])
+		out.append(["ovation", 0.68])
 		out.append(["force_ovation", 1.0])
 	return out
 
@@ -1818,7 +1828,8 @@ static func spin_axis(vx: float, vz: float) -> Vector3:
 
 
 static func step_interval(spd: float) -> float:
-	return clampf(0.46 - spd * 0.035, 0.2, 0.45)
+	# Cadencia mínima de 0.28 s: antes llegaba a 0.20 s y sonaba a ametralladora.
+	return clampf(0.58 - spd * 0.035, 0.28, 0.55)
 
 func _call_line_judges(x: float) -> void :
 	for lj in get_tree().get_nodes_in_group("line_judges"):
@@ -1887,10 +1898,15 @@ func drain_events() -> void :
 					var _kmh: float = float(hkmh)
 					var _pitch: float = clampf(0.88 + _kmh / 140.0 * 0.22, 0.88, 1.14)
 					var _vol: float = clampf(0.72 + _kmh / 180.0 * 0.48, 0.72, 1.2)
-					if _kmh < 95.0:
-						hs = "hit_weak"
-					elif _kmh >= 150.0:
-						hs = "hit_big"
+					if not tper:
+						if _kmh < 95.0:
+							hs = "hit_weak"
+						elif _kmh >= 150.0:
+							hs = "hit_big"
+					else:
+						# Perfecto: raquetazo seco y grave, no el "ping" agudo.
+						_pitch *= 0.90
+						_vol = minf(_vol * 1.05, 1.2)
 					sfx.play(hs, _vol, _pitch)
 					if _kmh >= 140.0:
 						sfx.play("hit_charge", clampf(_vol * 0.55, 0.4, 0.8), 0.92)
@@ -1902,7 +1918,7 @@ func drain_events() -> void :
 					var stp: = int(sim.rally_hits / 4)
 					if stp > _murmur_step:
 						_murmur_step = stp
-						sfx.play("murmur", clampf(0.4 + 0.15 * stp, 0.4, 0.85))
+						sfx.play("murmur", clampf(0.30 + 0.10 * stp, 0.30, 0.55))
 
 
 				if sim.state == "play" and sim.rally_hits >= 10:
@@ -1912,7 +1928,9 @@ func drain_events() -> void :
 				var pwp: = Vector3(sim.pl[ev.id].x, 0.0, sim.pl[ev.id].z)
 				if perfect:
 					shake = 0.42 if tper else 0.36
-					hud.popup_big("¡PERFECTO!", Color("#ffe27a"))
+					perfect_t = 0.5
+					spawn_hit_fx(Vector3(ev.x, ev.y, ev.z), ev.get("spd", 40.0), "perfect", 1.45)
+					hud.show_timing("PERFECTO", Color("#ffe27a"), 0.7)
 				if tper:
 					hitstop_t = maxf(hitstop_t, 0.05)
 					spawn_dust(Vector3(ev.x, ev.y, ev.z), 6, Color(1.0, 0.95, 0.5, 0.8), 1.8)
@@ -1929,7 +1947,7 @@ func drain_events() -> void :
 				rigs[ev.id].register_serve_contact(Vector3(ev.x,ev.y,ev.z))
 				_srv_bounce_ok = false
 				if _hot_level() >= 1 and not _serve_armed:
-					sfx.play("murmur", 0.8)
+					sfx.play("murmur", 0.55)
 					var tns: float = match_point_tension(_hot_level())
 					if tns > 0.0:
 						sfx.play("drum", tns)
@@ -2059,7 +2077,7 @@ func drain_events() -> void :
 				if is_err:
 					sfx.play("crowd_ooh", 0.6)
 				if sim.rally_hits >= 8 and ev.txt == "PUNTO":
-					sfx.play("applause", clampf(0.5 + sim.rally_hits * 0.03, 0.5, 0.95))
+					sfx.play("applause", clampf(0.35 + sim.rally_hits * 0.02, 0.35, 0.58))
 				var displayed_hits: int = rally_display_count(sim)
 				if displayed_hits > rally_best:
 					rally_best = displayed_hits
@@ -2070,9 +2088,9 @@ func drain_events() -> void :
 					hud.popup_side(rct, Color("#9ad4ff"))
 
 				if sim.rally_hits == 1 and ev.txt == "PUNTO":
-					sfx.play("ovation", 0.9)
+					sfx.play("ovation", 0.58)
 				if _hot_level() >= 1:
-					sfx.play("ovation", 0.85)
+					sfx.play("ovation", 0.55)
 
 
 				for rx in crowd_point_plan(ev.txt, sim.rally_hits):
@@ -2108,7 +2126,7 @@ func drain_events() -> void :
 					sfx.play("judge", 0.55, 1.05)
 				if ev.txt == "JUEGO" and ev.get("brk", false):
 					hud.popup_big("¡BREAK!", Color("#ffd23f"))
-					sfx.play("ovation", 0.9)
+					sfx.play("ovation", 0.58)
 
 				if ev.txt == "PARTIDO" and ev.w == 0:
 					sfx.play("match_win", 0.9)

@@ -173,12 +173,17 @@ static func build(surface: String, day_v = false) -> Node3D:
 	var court_len: = L + 7.6
 	var court_mat: = StandardMaterial3D.new()
 	court_mat.albedo_texture = TexGen.court_texture(surface, tod == 1)
-	court_mat.roughness = 1.0
-	court_mat.metallic_specular = 0.06
+	court_mat.roughness = 0.90 if surface == "hard" else 1.0
+	court_mat.metallic_specular = 0.16 if surface == "hard" else 0.06
+	if surface == "hard":
+		# Resina acrílica: un reflejo ancho y suave de los focos, sin espejo.
+		court_mat.clearcoat_enabled = true
+		court_mat.clearcoat = 0.09
+		court_mat.clearcoat_roughness = 0.55
 	var maps: = TexGen.surface_maps(surface)
 	court_mat.normal_enabled = true
 	court_mat.normal_texture = maps[0]
-	court_mat.normal_scale = 0.4 if surface == "clay" else (0.1 if surface == "hard" else 0.28)
+	court_mat.normal_scale = 0.4 if surface == "clay" else (0.22 if surface == "hard" else 0.28)
 	court_mat.roughness_texture = maps[1]
 	court_mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GRAYSCALE
 	court_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -352,7 +357,7 @@ static func build(surface: String, day_v = false) -> Node3D:
 	var stand_dark: = _mat(Color("#070c17"))
 	var crowd_mat: = StandardMaterial3D.new()
 	crowd_mat.albedo_texture = TexGen.tier_texture()
-	crowd_mat.albedo_color = Color(0.6, 0.61, 0.66)
+	crowd_mat.albedo_color = Color(0.40, 0.42, 0.48) if tod == 1 else Color(0.6, 0.61, 0.66)
 	crowd_mat.uv1_scale = Vector3(1, 1, 1)
 	crowd_mat.roughness = 1.0
 	crowd_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -580,46 +585,56 @@ static func build(surface: String, day_v = false) -> Node3D:
 	e.sky = sky
 	e.background_mode = Environment.BG_SKY
 	if tod == 1:
+		# Noche de verdad: ambiente bajo para que las gradas caigan en penumbra
+		# y los focos de pista sean los que manden. Antes el ambiente a 1.25
+		# dejaba todo plano y con aspecto de plástico.
 		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		e.ambient_light_color = Color("#b9c7e6")
-		e.ambient_light_energy = 1.25
+		e.ambient_light_color = Color("#1a2740")
+		e.ambient_light_energy = 0.30
 	else:
 		e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		e.ambient_light_energy = (0.58 if surface == "clay" else 0.42) if tod == 0 else 1.15
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	e.tonemap_exposure = 1.0 if tod == 0 else (1.04 if tod == 2 else 1.02)
+		e.ambient_light_energy = (0.58 if surface == "clay" else 0.42) if tod == 0 else 0.95
+	# ACES mantiene los focos y las líneas blancas sin quemar los colores.
+	e.tonemap_mode = Environment.TONE_MAPPER_ACES
+	e.tonemap_exposure = (1.02 if tod == 0 else (1.10 if tod == 2 else 1.22))
+	e.glow_enabled = true
+	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	if tod == 1:
-		e.glow_enabled = true
-		e.glow_intensity = 0.5
-		e.glow_bloom = 0.03
-		e.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-		e.glow_hdr_threshold = 0.9
+		e.glow_intensity = 0.42
+		e.glow_bloom = 0.06
+		e.glow_hdr_threshold = 0.82
 		e.adjustment_enabled = true
-		e.adjustment_brightness = 1.03
-		e.adjustment_contrast = 1.07
-		e.adjustment_saturation = 1.1
+		e.adjustment_brightness = 1.02
+		e.adjustment_contrast = 1.16
+		e.adjustment_saturation = 0.96
 		e.fog_enabled = true
 		e.fog_light_color = Color("#0a1530")
-		e.fog_light_energy = 0.45
-		e.fog_density = 0.0022
+		e.fog_light_energy = 0.40
+		e.fog_density = 0.0018
 		e.fog_sky_affect = 0.0
 	else:
-		e.glow_enabled = true
 		e.glow_intensity = 0.18
 		e.glow_bloom = 0.02
-		e.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 		e.glow_hdr_threshold = 1.15
 		e.adjustment_enabled = true
 		e.adjustment_brightness = 1.02
-		e.adjustment_contrast = 1.04
-		e.adjustment_saturation = 1.06
+		e.adjustment_contrast = 1.05
+		e.adjustment_saturation = 1.04
+	# Oclusión ambiental: pies, red y objetos dejan de parecer flotando.
+	e.ssao_enabled = true
+	e.ssao_radius = 1.15
+	e.ssao_intensity = (1.9 if tod == 1 else 1.1)
+	e.ssao_power = 1.45
+	e.ssao_detail = 0.55
+	e.ssao_horizon = 0.06
+	e.ssao_sharpness = 0.98
 	env.environment = e
 	root.add_child(env)
 
 	var sun: = DirectionalLight3D.new()
 	sun.rotation_degrees = (Vector3(-32, 315, 0) if surface == "clay" else Vector3(-52, 168, 0)) if tod != 2 else Vector3(-24, 148, 0)
-	sun.light_energy = 0.95 if tod == 0 else (1.25 if tod == 2 else 0.55)
-	sun.light_color = Color("#fff4e0") if tod == 0 else (Color("#ffc98a") if tod == 2 else Color("#c9d8ff"))
+	sun.light_energy = 0.95 if tod == 0 else (1.25 if tod == 2 else 0.22)
+	sun.light_color = Color("#fff4e0") if tod == 0 else (Color("#ffc98a") if tod == 2 else Color("#8fb4ff"))
 	sun.shadow_enabled = tod != 1
 	sun.shadow_opacity = 0.32
 	sun.shadow_blur = 1.15
@@ -634,16 +649,22 @@ static func build(surface: String, day_v = false) -> Node3D:
 
 
 	if tod == 1:
-		for sx in [-7.0, 7.0]:
-			for sz in [NZ - 5.5, NZ + 5.5]:
+		# Focos de pista: haz más cerrado y potente, con sombra dura. Es el
+		# contraste tipo US Open de noche el que hace que la escena respire.
+		for sx in [-6.5, 6.5]:
+			for sz in [NZ - 8.5, NZ + 8.5]:
 				var spot: = SpotLight3D.new()
-				spot.position = Vector3(sx, 11.0, sz)
+				spot.position = Vector3(sx, 12.0, sz)
 				spot.rotation_degrees = Vector3(-90, 0, 0)
-				spot.spot_range = 56.0
-				spot.spot_angle = 86.0
-				spot.spot_attenuation = 0.55
-				spot.light_energy = 0.72
+				spot.spot_range = 52.0
+				spot.spot_angle = 62.0
+				spot.spot_attenuation = 0.85
+				spot.light_energy = 3.15
 				spot.light_color = Color("#fff2d0")
+				spot.shadow_enabled = true
+				spot.shadow_bias = 0.02
+				spot.shadow_normal_bias = 0.9
+				spot.shadow_blur = 0.7
 				root.add_child(spot)
 
 

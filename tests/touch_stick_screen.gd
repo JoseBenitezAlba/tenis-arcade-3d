@@ -43,8 +43,8 @@ func run() -> void:
 
 	# Invariante de cámara: mundo +x aparece a la IZQUIERDA de pantalla.
 	var cam3d: Camera3D = mv.get_viewport().get_camera_3d()
-	var c0 := cam3d.unproject_position(Vector3(0, 1.0, -8.0))
-	var cpx := cam3d.unproject_position(Vector3(1.0, 1.0, -8.0))
+	var c0 := cam3d.unproject_position(Vector3(0, 1.0, 2.0))
+	var cpx := cam3d.unproject_position(Vector3(1.0, 1.0, 2.0))
 	print("pantalla: mundo +x desplaza ", snappedf(cpx.x - c0.x, 0.1), " px")
 	if cpx.x - c0.x >= 0.0:
 		print("FAIL: la cámara cambió, revisar mapeo del joystick"); ok = false

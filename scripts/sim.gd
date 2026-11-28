@@ -1385,11 +1385,15 @@ func do_serve(e: Player, q: float, stype: String = "") -> void :
 
 	var sspd: = Vector3(ball.vx, ball.vy, ball.vz).length()
 	if e.id == 1:
-		var _slo: float = randf_range(AIP.serve_lo, AIP.serve_hi) if serve_fault == 0 else randf_range(37.5, 40.0)
-		var _shi: float = AIP.serve_hi + 3.2 if serve_fault == 0 else 43.1
+		# En partido real, el primer saque de la IA baja ~10% para que el
+		# restador humano tenga una ventana legible. En demo se mantiene el
+		# ritmo original para no alterar las trayectorias de regresión.
+		var _pace: float = 1.0 if demo else 0.90
+		var _slo: float = (randf_range(AIP.serve_lo, AIP.serve_hi) if serve_fault == 0 else randf_range(37.5, 40.0)) * _pace
+		var _shi: float = (AIP.serve_hi + 3.2 if serve_fault == 0 else 43.1) * _pace
 		sspd = _clamp_launch_speed(tx, NZ + dir * tzr, serve_T, max(ball.y, 2.0), 1.14, 0.0, _slo, _shi, 0.18, 1.6)
-		if AIP.attack >= 0.35 and sspd < AIP.serve_lo:
-			var _sf: float = AIP.serve_lo / maxf(sspd, 0.01)
+		if AIP.attack >= 0.35 and sspd < AIP.serve_lo * _pace:
+			var _sf: float = (AIP.serve_lo * _pace) / maxf(sspd, 0.01)
 			ball.vx *= _sf
 			ball.vy *= _sf
 			ball.vz *= _sf
@@ -1507,7 +1511,7 @@ func _intercept(e: Player) -> Array:
 	var bvy: = ball.vy
 	var bvz: = ball.vz
 	var bf: = _bounce_factors(ball.spin)
-	var zc: float = e.z + 0.55
+	var zc: float = e.z + (0.55 if demo else (-0.55 if e.near else 0.55))
 	var dt: = 0.02
 	var t: = 0.0
 	while t < 1.0:
@@ -1526,7 +1530,7 @@ func _intercept(e: Player) -> Array:
 			bvy = - bvy * bf[0]
 			bvx *= bf[1]
 			bvz *= bf[1]
-		if bz <= zc:
+		if (bz <= zc) if (demo or e.near) else (bz >= zc):
 			return [bx, bz, t]
 		if by > 3.4:
 			break
@@ -1684,6 +1688,9 @@ func step_ball(dt: float) -> void :
 		award_point(ball.last, "PUNTO", "")
 		return
 	if ball.y <= BR and ball.vy < 0:
+		# En demo se conserva el punto discreto original (regresiones de
+		# trayectoria); en partido real se interpola para no cantar faltas.
+		var _bc: Vector3 = _bounce_crossing() if not demo else Vector3(ball.x, BR, ball.z)
 		ball.y = BR
 		var sp: = absf(ball.vy)
 		var bf: = _bounce_factors(ball.spin)
@@ -1704,14 +1711,14 @@ func step_ball(dt: float) -> void :
 			ball.vy = 0.0
 
 		if ball.in_play:
-			events.append({"t": "bounce", "v": clamp(sp / 10.0, 0.2, 1.0), "x": ball.x, "z": ball.z, "sp": ball.spin, "vz": ball.vz})
+			events.append({"t": "bounce", "v": clamp(sp / 10.0, 0.2, 1.0), "x": _bc.x, "z": _bc.z, "sp": ball.spin, "vz": ball.vz})
 			ball.bounces += 1
 			if ball.bounces == 1:
 
 
-				if serve_unreturned and absf(ball.x - pl[1 - M.server].x) < 0.5:
+				if serve_unreturned and absf(_bc.x - pl[1 - M.server].x) < 0.5:
 					ball.serve_jam = true
-				judge_landing()
+				judge_landing(_bc.x, _bc.z)
 			elif ball.bounces >= 2:
 				ball.in_play = false
 				if state == "play":
@@ -1729,11 +1736,20 @@ func step_ball(dt: float) -> void :
 		ball.in_play = false
 		award_point(ball.last, "PUNTO", "Dos botes")
 
-func judge_landing() -> void :
+func _bounce_crossing() -> Vector3:
+	# El bote se detecta en el frame en que y <= BR, ya pasado el punto real
+	# de contacto. Interpolar entre el frame anterior y el actual evita
+	# cantar fuera una bola que entra por centímetros (falsas faltas).
+	var f: float = 0.0
+	if ball.py > BR and ball.py > ball.y:
+		f = clampf((ball.py - BR) / (ball.py - ball.y), 0.0, 1.0)
+	return Vector3(lerpf(ball.px, ball.x, f), BR, lerpf(ball.pz, ball.z, f))
+
+func judge_landing(bx = null, bz = null) -> void :
 	var hitter = pl[ball.last]
 	var dir: = 1.0 if hitter.near else -1.0
-	var x: = ball.x
-	var z: = ball.z
+	var x: float = ball.x if bx == null else float(bx)
+	var z: float = ball.z if bz == null else float(bz)
 
 
 
@@ -1827,6 +1843,9 @@ func predict_bounce() -> Dictionary:
 	var dt: = 0.02
 	var t: = 0.0
 	for i in 220:
+		var _px: float = bx
+		var _py: float = by
+		var _pz: float = bz
 		bvy -= g_eff(ball.spin) * dt
 		if MAGNUS and ball.spin > 0.3 and not ball.serving:
 			var _hsp: float = Vector2(bvx, bvz).length()
@@ -1839,8 +1858,15 @@ func predict_bounce() -> Dictionary:
 		t += dt
 		if by <= BR and bvy < 0:
 			r.ok = true
-			r.x = bx
-			r.z = bz
+			if demo:
+				r.x = bx
+				r.z = bz
+			else:
+				var _f: float = 0.0
+				if _py > BR and _py > by:
+					_f = clampf((_py - BR) / (_py - by), 0.0, 1.0)
+				r.x = lerpf(_px, bx, _f)
+				r.z = lerpf(_pz, bz, _f)
 			r.t = t
 			return r
 	return r
@@ -2180,13 +2206,19 @@ func _in_hit_win(e: Player, bx: float, by: float, bz: float, gx: float, gz: floa
 		behind = 2.4 if e.dive_t <= 0.0 else 2.5
 	var h_behind: bool = (bz < e.z - behind) if e.near else (bz > e.z + behind)
 	var lat: float = gx
+	var depth: float = gz
+	# Ventana de resto: el primer saque de la IA llega en ~0.5 s. Se amplía
+	# solo para el restador humano y solo mientras el saque sigue vivo.
+	if not demo and e.id == 0 and serve_unreturned:
+		lat += 0.35
+		depth += 0.55
 	var bh_side: float = 1.0 if e.near else -1.0
 	if (bx - e.x) * bh_side > 0.0:
 		lat += 0.45
 	# Do not let the broad timing window trigger a remote human contact.
 	# The same reach envelope already guides the visible racket approach.
 	var within_reach: bool = demo or e.id != 0 or _physical_contact_ok(e, bx, by, bz)
-	return absf(bx - e.x) < lat and absf(bz - e.z) < gz and by < ymax and not h_behind and within_reach
+	return absf(bx - e.x) < lat and absf(bz - e.z) < depth and by < ymax and not h_behind and within_reach
 
 func human_control(e: Player, dt: float) -> void :
 	if state != "play":
@@ -2229,7 +2261,7 @@ func human_control(e: Player, dt: float) -> void :
 		e.tvz = 0.0
 
 
-	if e.dive_t <= 0.0 and e.dive_cool <= 0.0 and e.swing <= 0.0 and state == "play" and ball.in_play and ball.last != e.id and ball.vz < 0.0 and e.speed > 5.0:
+	if e.dive_t <= 0.0 and e.dive_cool <= 0.0 and e.swing <= 0.0 and state == "play" and ball.in_play and ball.last != e.id and _incoming(e) and e.speed > 5.0:
 		var bdist: = Vector2(ball.x - e.x, ball.z - e.z).length()
 		var bto: = Vector2(e.x - ball.x, e.z - ball.z)
 		var bclose: = (ball.vx * bto.x + ball.vz * bto.y) / maxf(bdist, 0.05)
@@ -2357,23 +2389,23 @@ func human_control(e: Player, dt: float) -> void :
 
 
 			var _fire_now: = false
-			if strike_ok and ball.in_play and e.swing <= 0.0 and e.getup_t <= 0.0 and ball.last != e.id and ball.vz < 0.0 and e.cool <= 0.0:
+			if strike_ok and ball.in_play and e.swing <= 0.0 and e.getup_t <= 0.0 and ball.last != e.id and _incoming(e) and e.cool <= 0.0:
 				var _rv: = absf(ball.z - NZ) < 3.2
 				var _rm: = 2.35 if _rv else 2.2
 				if ball.y > 2.15:
 					_rm = 2.7
 
 				_fire_now = _in_hit_win(e, ball.x, ball.y, ball.z, 2.9, 2.5, _rm) or _in_hit_win(e, (ball.x + ball.px) * 0.5, (ball.y + ball.py) * 0.5, (ball.z + ball.pz) * 0.5, 2.9, 2.5, _rm)
-			if not _fire_now and strike_ok and ball.in_play and ball.last != e.id and ball.vz < 0.0:
+			if not _fire_now and strike_ok and ball.in_play and ball.last != e.id and _incoming(e):
 				pass
 			else:
 				e.charging = false
 			if _fire_now:
 
 				var late: = false
-				if e.charge >= 0.5 and ball.last != e.id and ball.vz < 0.0 and ball.y > 2.4:
+				if e.charge >= 0.5 and ball.last != e.id and _incoming(e) and ball.y > 2.4:
 					late = false
-				if late and ball.last != e.id and ball.vz < 0.0:
+				if late and ball.last != e.id and _incoming(e):
 					var pd2: = Vector2(ball.x - e.x, ball.z - e.z).length()
 					var pt2: = Vector2(e.x - ball.x, e.z - ball.z)
 					var pc2: = (ball.vx * pt2.x + ball.vz * pt2.y) / maxf(pd2, 0.05)
@@ -2387,7 +2419,7 @@ func human_control(e: Player, dt: float) -> void :
 				events.append({"t": "charge_fire", "p": snappedf(e.charge_pow, 0.01), "late": late})
 
 
-	if e.charging and strike_ok and ball.in_play and ball.last != e.id and ball.vz < 0.0 and e.cool <= 0.0 and e.getup_t <= 0.0 and e.dive_t <= 0.0:
+	if e.charging and strike_ok and ball.in_play and ball.last != e.id and _incoming(e) and e.cool <= 0.0 and e.getup_t <= 0.0 and e.dive_t <= 0.0:
 		_assist(e)
 		var a_volley: = absf(ball.z - NZ) < 3.2
 		var amax: = 2.35 if a_volley else 2.2
@@ -2403,7 +2435,7 @@ func human_control(e: Player, dt: float) -> void :
 			events.append({"t": "charge_fire", "p": snappedf(e.charge_pow, 0.01), "late": false, "auto": true})
 	if e.want_t > 0.0:
 		e.want_t -= dt
-		if ball.in_play and ball.last != e.id and ball.vz < 0 and e.cool <= 0.0 and strike_ok and e.getup_t <= 0.0:
+		if ball.in_play and ball.last != e.id and _incoming(e) and e.cool <= 0.0 and strike_ok and e.getup_t <= 0.0:
 			_assist(e)
 			var hgx: = 2.9
 			var hgz: = 2.5
@@ -2640,7 +2672,7 @@ func update(dt: float) -> void :
 	_physics_dt = dt
 	time += dt
 	state_t += dt
-	if state == "point" and not match_over and not demo and state_t > 0.8 and (inp.hit or inp.lob or inp.drop):
+	if state == "point" and not match_over and not demo and state_t > 0.35 and (inp.hit or inp.lob or inp.drop):
 		inp.hit = false
 		inp.lob = false
 		inp.drop = false
@@ -2663,7 +2695,9 @@ func update(dt: float) -> void :
 	var sub: = 2
 	for i in sub:
 		step_ball(dt / sub)
-	var point_window: = 2.0 if demo else 2.2
+	# Avance automático entre puntos: 1.7 s para el jugador, 2.0 s en
+	# demo para no alterar las trayectorias de las regresiones.
+	var point_window: = 2.0 if demo else 1.7
 	if state == "point" and state_t > point_window:
 		if match_over and not demo:
 			if not over_sent:
@@ -2693,8 +2727,18 @@ func _skim_cross_height(v: Vector3) -> float:
 
 # Separate experiment: no instant remote contacts through a rectangular
 # approach window. Same check for both demo actors, no random miss removed.
+func _incoming(e: Player) -> bool:
+	# La bola viene hacia el jugador: cerca de la red viaja en -Z y en la
+	# mitad lejana en +Z. Sin esto, el restador del lado cambiado no podía
+	# conectar ningún golpe (aces encadenados tras el cambio de lado).
+	return ball.vz * (1.0 if e.near else -1.0) < 0.0
+
 func _physical_contact_ok(e:Player,bx:float,by:float,bz:float)->bool:
 	var distance:float=Vector2(bx-e.x,bz-e.z).length()
 	var vertical:float=maxf(0.0,absf(by-1.35)-0.20)
 	var reach:float=1.35 if e.dive_t<=0.0 else 1.65
+	# El restador humano recibe un poco más de alcance en el resto del saque:
+	# la ventana real a 170 km/h es de pocos frames y el muñeco llega tarde.
+	if not demo and e.id == 0 and serve_unreturned:
+		reach += 0.22
 	return distance*distance+vertical*vertical<=reach*reach
