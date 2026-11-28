@@ -46,7 +46,7 @@ func _mat() -> StandardMaterial3D:
 	var m: = StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(0.46, 0.47, 0.52) if night else Color(0.78, 0.76, 0.74)
+	m.albedo_color = Color(0.68, 0.69, 0.74) if night else Color(0.78, 0.76, 0.74)
 	return m
 
 func build() -> void :
@@ -267,9 +267,9 @@ func _add_person(p0: Vector3, rot: Basis, r: int, c: int, org: Vector3, rng: Ran
 	if night:
 		# Penumbra de grada nocturna: baja saturación y valores oscuros para
 		# que los bloques de colores no canten en los cambios de lado.
-		col = col.lerp(Color(0.13, 0.15, 0.19), 0.42).darkened(0.18)
-		skin = skin.darkened(0.38)
-		pants = pants.darkened(0.30)
+		col = col.lerp(Color(0.13, 0.15, 0.19), 0.25).darkened(0.05)
+		skin = skin.darkened(0.18)
+		pants = pants.darkened(0.15)
 	shirt_cols.append(col)
 	skin_cols.append(skin)
 	pants_cols.append(pants)
