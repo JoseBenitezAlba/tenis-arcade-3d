@@ -396,7 +396,9 @@ func _ready() -> void :
 
 	var cpu_look_meta = get_meta("cpu_look", 2)
 	var cpu_look_i: int = cpu_look_meta if typeof(cpu_look_meta) == TYPE_INT else 2
-	rigs = [PlayerFig.new(0, true), PlayerFig.new(cpu_look_i, false)]
+	var my_look_meta = get_meta("my_look", 0)
+	var my_look_i: int = my_look_meta if typeof(my_look_meta) == TYPE_INT else 0
+	rigs = [PlayerFig.new(my_look_i, my_look_i == 0), PlayerFig.new(cpu_look_i, false)]
 	for r in rigs:
 		add_child(r)
 		_set_char_layers(r)

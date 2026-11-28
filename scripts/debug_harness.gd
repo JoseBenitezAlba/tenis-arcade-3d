@@ -22,6 +22,7 @@ const LATE: = {
 	"--t13": "_t13_harness", 
 	"--grip": "_grip_harness", 
 	"--contact": "_contact_harness", "--serveclip": "_serveclip_harness", "--carryshot": "_carryshot_harness", 
+	"--careerui": "_careerui_harness",
 }
 
 
@@ -80,6 +81,15 @@ func _webdemo_harness(_args: Array) -> void :
 
 func _careertest() -> void :
 	randomize()
+	var ud: String = OS.get_user_data_dir()
+	var save_p: String = ud + "/career.save"
+	var bak_p: String = ud + "/career.save.bak"
+	var had_save: bool = FileAccess.file_exists(save_p)
+	var had_bak: bool = FileAccess.file_exists(bak_p)
+	if had_save:
+		DirAccess.copy_absolute(save_p, save_p + ".preserve")
+	if had_bak:
+		DirAccess.copy_absolute(bak_p, bak_p + ".preserve")
 	var c: = Career.new()
 	c.new_career("Test")
 
@@ -110,7 +120,18 @@ func _careertest() -> void :
 	c2.data.stats.pw += 1
 	c2.save()
 	print("stats pw ", pw0, "->", c2.data.stats.pw)
-	Career.delete_save()
+	if had_save:
+		DirAccess.copy_absolute(save_p + ".preserve", save_p)
+	elif FileAccess.file_exists(save_p):
+		DirAccess.remove_absolute(save_p)
+	if had_bak:
+		DirAccess.copy_absolute(bak_p + ".preserve", bak_p)
+	elif FileAccess.file_exists(bak_p):
+		DirAccess.remove_absolute(bak_p)
+	if FileAccess.file_exists(save_p + ".preserve"):
+		DirAccess.remove_absolute(save_p + ".preserve")
+	if FileAccess.file_exists(bak_p + ".preserve"):
+		DirAccess.remove_absolute(bak_p + ".preserve")
 	print("CAREER TEST OK")
 	get_tree().quit(0)
 
@@ -2698,3 +2719,63 @@ func _full178_harness(args: Array) -> void :
 
 	print("FULL178 DONE match_over=", sim.match_over, " ticks=", ticks, " points=", pts, " sets=", sim.M.sets, " games=", sim.M.games)
 	get_tree().quit()
+
+func _careerui_sample() -> Career:
+	var c: = Career.new()
+	var pool: = []
+	for p in Career.POOL0:
+		pool.append({"n": p[0], "r": p[1], "pts": p[2], "sty": int(p[3]) if p.size() > 3 else 1})
+	c.data = {
+		"v": 2, "name": "Jose Manuel", "stats": {"pw": 4, "sp": 5, "pr": 4}, "free": 3,
+		"season": 1, "tIdx": 4, "pts": 420, "pool": pool, "tour": null,
+		"hist": [
+			{"n": "Challenger del Sur", "t": "C", "res": "¡Campeón!", "pts": 80},
+			{"n": "Open Costa Azul", "t": "250", "res": "Finalista", "pts": 150},
+		],
+		"won": 22, "lost": 14, "titles": 1,
+		"energy": 78.0, "form": 64.0, "week": 22,
+		"facts": {
+			"champs": [
+				{"season": 1, "n": "ATP 250 Buenos Aires", "t": "250", "champ": "Jose Manuel", "res": "¡Campeón!", "pts": 250},
+			],
+			"finals": 2, "best_rank": 18, "streak": 3, "best_streak": 5,
+			"titles_by_tier": {"250": 1}, "skipped": 0, "since_season": 1,
+		},
+	}
+	c.migrate_v2()
+	return c
+
+func _careerui_harness(args: Array) -> void :
+	var out: = "/tmp/opencode/careerui"
+	var i: = args.find("--careerui")
+	if i + 1 < args.size():
+		out = args[i + 1]
+	DirAccess.make_dir_recursive_absolute(out)
+	m.menus.visible = true
+	m.menus.career = _careerui_sample()
+	m.menus.show_hub("")
+	for fi in 12:
+		await get_tree().process_frame
+	await _grab(out + "/01_hub.png")
+	m.menus.show_career_news()
+	for fi in 6:
+		await get_tree().process_frame
+	await _grab(out + "/02_news.png")
+	m.menus.show_calendar()
+	for fi in 6:
+		await get_tree().process_frame
+	await _grab(out + "/03_calendar.png")
+	m.menus.show_trophies()
+	for fi in 6:
+		await get_tree().process_frame
+	await _grab(out + "/04_trophies.png")
+	m.menus.show_training_select()
+	for fi in 6:
+		await get_tree().process_frame
+	await _grab(out + "/05_training.png")
+	m.menus.show_player()
+	for fi in 6:
+		await get_tree().process_frame
+	await _grab(out + "/06_player.png")
+	print("CAREERUI DONE")
+	get_tree().quit(0)

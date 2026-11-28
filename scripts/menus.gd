@@ -30,12 +30,22 @@ var pad_inv_y: = false
 var root_box: VBoxContainer
 var sfx: SoundKit
 var focus_first: Control
+var career_bold: FontVariation
+var career_news_sel: = 0
+var version_label: Label
+var menu_bg: Control
+var menu_vignette: Control
+var career_backdrop_root: Control
+var career_backdrop_vp: SubViewport
 
 func _init(p_sfx: SoundKit) -> void :
 	sfx = p_sfx
 
 func _ready() -> void :
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	career_bold = FontVariation.new()
+	career_bold.base_font = ThemeDB.fallback_font
+	career_bold.variation_embolden = 0.55
 	var bg: = TextureRect.new()
 	var grad: = Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.52, 1.0])
@@ -52,6 +62,7 @@ func _ready() -> void :
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	menu_bg = bg
 	var vg: = TextureRect.new()
 	var vgrad: = Gradient.new()
 	vgrad.offsets = PackedFloat32Array([0.0, 0.58, 1.0])
@@ -69,6 +80,7 @@ func _ready() -> void :
 	vg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(vg)
+	menu_vignette = vg
 	var scroll: = ScrollContainer.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(scroll)
@@ -79,17 +91,17 @@ func _ready() -> void :
 	root_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	root_box.add_theme_constant_override("separation", 12)
 	center.add_child(root_box)
-	var vl: = Label.new()
-	vl.text = VERSION
-	vl.add_theme_font_size_override("font_size", 14)
-	vl.add_theme_color_override("font_color", Color(0.62, 0.7, 0.92, 0.5))
-	vl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	vl.offset_left = 12
-	vl.offset_top = -26
-	vl.offset_right = 90
-	vl.offset_bottom = -6
-	vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	add_child(vl)
+	version_label = Label.new()
+	version_label.text = VERSION
+	version_label.add_theme_font_size_override("font_size", 14)
+	version_label.add_theme_color_override("font_color", Color(0.62, 0.7, 0.92, 0.5))
+	version_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	version_label.offset_left = 12
+	version_label.offset_top = -26
+	version_label.offset_right = 120
+	version_label.offset_bottom = -6
+	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	add_child(version_label)
 
 func _btn(txt: String, gold: = false, green: = false) -> Button:
 	var b: = Button.new()
@@ -198,10 +210,86 @@ func _stats_panel(mstats: Array, rally_max: int, cpu_label: String) -> PanelCont
 	p.add_child(v)
 	return p
 
+func _ensure_career_backdrop() -> void:
+	if career_backdrop_root != null:
+		return
+	career_backdrop_root = Control.new()
+	career_backdrop_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	career_backdrop_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(career_backdrop_root)
+	move_child(career_backdrop_root, 0)
+	var svc := SubViewportContainer.new()
+	svc.stretch = true
+	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	svc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	career_backdrop_root.add_child(svc)
+	career_backdrop_vp = SubViewport.new()
+	career_backdrop_vp.size = Vector2i(1280, 720)
+	career_backdrop_vp.own_world_3d = true
+	career_backdrop_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	svc.add_child(career_backdrop_vp)
+	career_backdrop_vp.add_child(CourtBuilder.build("hard", 0))
+	var crowd := CrowdFX.new()
+	crowd.night = false
+	career_backdrop_vp.add_child(crowd)
+	crowd.build()
+	var cam := Camera3D.new()
+	career_backdrop_vp.add_child(cam)
+	cam.fov = 45.0
+	cam.transform = Transform3D(Basis(), Vector3(0.0, 18.0, 40.0)).looking_at(Vector3(0.0, 0.0, 11.885), Vector3.UP)
+	cam.current = true
+	var dim := ColorRect.new()
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dim.color = Color(0.02, 0.05, 0.10, 0.62)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	career_backdrop_root.add_child(dim)
+	var bottom := TextureRect.new()
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	grad.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0.12), Color(0, 0, 0, 0.72)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill_from = Vector2(0.5, 0.0)
+	gt.fill_to = Vector2(0.5, 1.0)
+	gt.width = 4
+	gt.height = 256
+	bottom.texture = gt
+	bottom.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bottom.stretch_mode = TextureRect.STRETCH_SCALE
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	career_backdrop_root.add_child(bottom)
+	career_backdrop_root.visible = false
+	_settle_career_backdrop()
+
+func _settle_career_backdrop() -> void:
+	for i in 24:
+		await get_tree().process_frame
+	if career_backdrop_vp != null:
+		career_backdrop_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func _set_career_backdrop(active: bool) -> void:
+	if active:
+		_ensure_career_backdrop()
+		career_backdrop_root.visible = true
+		if menu_bg != null:
+			menu_bg.visible = false
+		if menu_vignette != null:
+			menu_vignette.visible = false
+	else:
+		if career_backdrop_root != null:
+			career_backdrop_root.visible = false
+		if menu_bg != null:
+			menu_bg.visible = true
+		if menu_vignette != null:
+			menu_vignette.visible = true
+
 func _clear() -> void :
 	for c in root_box.get_children():
 		c.queue_free()
 	focus_first = null
+	if version_label != null:
+		version_label.visible = false
 
 func _opt_group(options: Array, current_idx: int, on_pick: Callable) -> HBoxContainer:
 	var h: = HBoxContainer.new()
@@ -225,12 +313,625 @@ func _opt_group(options: Array, current_idx: int, on_pick: Callable) -> HBoxCont
 	return h
 
 
+
+# ===================== MODO CARRERA: PIEZAS DE INTERFAZ =====================
+
+const CareerIconScript = preload("res://scripts/career_icon.gd")
+
+const CC_NAVY := Color("#06111f")
+const CC_PANEL := Color("#0b1b2e")
+const CC_PANEL2 := Color("#10263d")
+const CC_BORDER := Color("#244a66")
+const CC_GOLD := Color("#f0b64a")
+const CC_GOLD2 := Color("#ffd27a")
+const CC_CYAN := Color("#5cc8e8")
+const CC_GREEN := Color("#63d66e")
+const CC_TEXT := Color("#dbe8f7")
+const CC_MUTED := Color("#8ea9c2")
+const CC_RED := Color("#e86a5c")
+const CC_MONTHS := ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"]
+
+func _career_style(bg: Color, border: Color, radius: int = 12, margin: int = 0, top: int = 1) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.border_color = border
+	st.border_width_left = 1
+	st.border_width_right = 1
+	st.border_width_top = top
+	st.border_width_bottom = 1
+	st.set_corner_radius_all(radius)
+	st.content_margin_left = margin
+	st.content_margin_right = margin
+	st.content_margin_top = margin
+	st.content_margin_bottom = margin
+	st.shadow_color = Color(0, 0, 0, 0.28)
+	st.shadow_size = 6
+	st.shadow_offset = Vector2(0, 3)
+	return st
+
+func _career_panel(bg: Color = CC_PANEL, border: Color = CC_BORDER, radius: int = 12, margin: int = 0, top: int = 1) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _career_style(bg, border, radius, margin, top))
+	return p
+
+func _career_label(txt: String, size: int = 14, col: Color = CC_TEXT, align: int = HORIZONTAL_ALIGNMENT_LEFT, wrap: bool = false, width: float = -1.0, bold: bool = false) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.horizontal_alignment = align
+	if wrap:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if width > 0.0:
+		l.custom_minimum_size = Vector2(width, 0)
+	if bold and career_bold != null:
+		l.add_theme_font_override("font", career_bold)
+	return l
+
+func _career_icon(kind: String, size: int, col: Color = CC_GOLD, accent: Color = CC_CYAN) -> Control:
+	var ic = CareerIconScript.new()
+	ic.kind = kind
+	ic.tint = col
+	ic.accent = accent
+	ic.custom_minimum_size = Vector2(size, size)
+	ic.size = Vector2(size, size)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return ic
+
+func _career_center(c: Control) -> CenterContainer:
+	var cc := CenterContainer.new()
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.add_child(c)
+	return cc
+
+func _career_bar(value: float, maxv: float, col: Color, width: float = 140.0, height: float = 10.0) -> ProgressBar:
+	var pb := ProgressBar.new()
+	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pb.min_value = 0.0
+	pb.max_value = maxv
+	pb.value = clampf(value, 0.0, maxv)
+	pb.show_percentage = false
+	pb.custom_minimum_size = Vector2(width, height)
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = col
+	fg.set_corner_radius_all(int(maxf(2.0, height * 0.5)))
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color("#06111f")
+	bg.set_corner_radius_all(int(maxf(2.0, height * 0.5)))
+	pb.add_theme_stylebox_override("fill", fg)
+	pb.add_theme_stylebox_override("background", bg)
+	return pb
+
+func _career_segments(value: float, maxv: float, col: Color, segments: int = 10, width: float = 120.0, height: float = 7.0) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", 3)
+	var filled := int(round(clampf(value / maxf(1.0, maxv), 0.0, 1.0) * segments))
+	var seg_w: float = maxf(3.0, (width - 3.0 * float(segments - 1)) / float(segments))
+	for i in segments:
+		var r := ColorRect.new()
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.custom_minimum_size = Vector2(seg_w, height)
+		r.color = col if i < filled else Color(col.r, col.g, col.b, 0.16)
+		h.add_child(r)
+	return h
+
+func _career_stat_row(label: String, value: int, col: Color) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", 6)
+	var l := _career_label(label, 10, CC_MUTED)
+	l.custom_minimum_size = Vector2(64, 0)
+	h.add_child(l)
+	h.add_child(_career_segments(value, 99, col, 10, 118, 7))
+	var v := _career_label(str(value), 11, CC_TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
+	v.custom_minimum_size = Vector2(24, 0)
+	h.add_child(v)
+	return h
+
+func _career_vsep() -> ColorRect:
+	var r := ColorRect.new()
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.color = Color(1, 1, 1, 0.10)
+	r.custom_minimum_size = Vector2(1, 42)
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return r
+
+func _career_stat_block(label: String, value: String, icon_kind: String, col: Color, width: float = 120.0) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.custom_minimum_size = Vector2(width, 0)
+	v.add_theme_constant_override("separation", 1)
+	v.add_child(_career_label(label.to_upper(), 9, CC_MUTED))
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", 4)
+	if icon_kind != "":
+		h.add_child(_career_icon(icon_kind, 18, col))
+	h.add_child(_career_label(value, 18, col, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	v.add_child(h)
+	return v
+
+func _career_money(n: int) -> String:
+	var txt := str(absi(n))
+	var out := ""
+	var count := 0
+	for i in range(txt.length() - 1, -1, -1):
+		out = txt[i] + out
+		count += 1
+		if count % 3 == 0 and i > 0:
+			out = "," + out
+	return ("-" if n < 0 else "") + out
+
+func _career_month(week: int) -> String:
+	var idx := clampi(int(floor(float(maxi(1, week) - 1) / 4.345)), 0, 11)
+	return CC_MONTHS[idx]
+
+func _career_level() -> int:
+	if career == null:
+		return 1
+	return clampi(1 + int(career.data.get("pts", 0) / 400) + int(career.data.get("titles", 0)), 1, 99)
+
+func _career_status() -> String:
+	if career == null:
+		return "PROMESA DEL CIRCUITO"
+	var rank := career.my_rank()
+	var titles := int(career.data.get("titles", 0))
+	if titles >= 3 or rank <= 3:
+		return "LEYENDA DEL CIRCUITO"
+	if rank <= 8:
+		return "ÉLITE ATP"
+	if rank <= 15:
+		return "TOP 100 MUNDIAL"
+	if rank <= 24 or titles >= 1:
+		return "PROMESA EN ASCENSO"
+	return "PROMESA DEL CIRCUITO"
+
+func _career_best_rank() -> int:
+	if career == null:
+		return 1000
+	var facts: Dictionary = career.data.get("facts", {})
+	return int(facts.get("best_rank", career.my_rank()))
+
+func _career_prize() -> int:
+	if career == null:
+		return 0
+	var d = career.data
+	var facts: Dictionary = d.get("facts", {})
+	return int(d.get("pts", 0)) * 900 + int(d.get("titles", 0)) * 120000 + int(facts.get("finals", 0)) * 35000
+
+func _career_attr(key: String) -> int:
+	var st: Dictionary = career.data.get("stats", {}) if career != null else {}
+	var pw: float = float(st.get("pw", 3))
+	var sp: float = float(st.get("sp", 3))
+	var pr: float = float(st.get("pr", 3))
+	var v := 0.0
+	match key:
+		"saque":
+			v = 18.0 + pw * 4.0 + pr * 2.0
+		"derecha":
+			v = 20.0 + pw * 6.0 + sp * 1.0
+		"reves":
+			v = 22.0 + pr * 5.0 + sp * 2.0
+		"volea":
+			v = 16.0 + sp * 4.0 + pr * 3.0
+		"velocidad":
+			v = 30.0 + sp * 6.0
+	return clampi(int(round(v)), 10, 99)
+
+func _career_surface_name(s: String) -> String:
+	return {"clay": "TIERRA BATIDA (ARCILLA)", "hard": "PISTA DURA", "grass": "CÉSPED"}.get(s, "PISTA")
+
+func _career_surface_color(s: String) -> Color:
+	return {"clay": Color("#b5502a"), "hard": Color("#2b5fa8"), "grass": Color("#2f8a3e")}.get(s, CC_CYAN)
+
+func _career_surface_for(tname: String) -> String:
+	for c in Career.CAL:
+		if String(c.n) == tname:
+			return String(c.s)
+	return "hard"
+
+func _career_next_event() -> Dictionary:
+	if career == null:
+		return {"title": "Sin carrera", "sub": "", "week": 0, "idx": 0}
+	var d = career.data
+	if int(d.get("tIdx", 0)) >= Career.CAL.size():
+		return {"title": "Temporada completada", "sub": "Descansa y prepara la próxima temporada.", "week": 52, "idx": 0}
+	var idx := int(d.tIdx)
+	var def: Dictionary = Career.CAL[idx]
+	var w := career.week_of(idx)
+	var weeks := maxi(0, w - int(d.week))
+	var when := "Esta semana" if weeks == 0 else ("En 1 semana" if weeks == 1 else "En " + str(weeks) + " semanas")
+	var title := String(def.n)
+	var sub := "Semana " + str(w) + " · " + _career_month(w) + " · " + _career_surface_name(String(def.s)) + " · " + when
+	if d.get("tour", null) != null:
+		title = "Torneo en curso"
+		sub = String(def.n) + " · " + career.round_name(Career.TIERS[def.t], int(d.tour.round))
+	return {"title": title, "sub": sub, "week": w, "idx": idx, "def": def}
+
+func _career_news_items() -> Array:
+	var out: Array = []
+	if career == null:
+		return [{"tag": "OFICIAL", "title": "EL CAMINO COMIENZA", "body": "Crea tu carrera para empezar.", "date": "", "cta": "", "action": "", "surface": "hard"}]
+	var d = career.data
+	var facts: Dictionary = d.get("facts", {})
+	var rank := career.my_rank()
+	var champs: Array = facts.get("champs", [])
+	var hist: Array = d.get("hist", [])
+	if champs.size() > 0:
+		var last: Dictionary = champs[champs.size() - 1]
+		if String(last.get("champ", "")) == String(d.name):
+			out.append({"tag": "TÍTULO", "title": "¡CAMPEÓN EN " + String(last.get("n", "")).to_upper() + "!", "body": "Has conquistado el título en la temporada " + str(int(last.get("season", 1))) + ". El circuito empieza a mirar tu nombre.", "date": "Temporada " + str(int(last.get("season", 1))), "cta": "VER VITRINA", "action": "trophies", "surface": _career_surface_for(String(last.get("n", "")))})
+	if hist.size() > 0:
+		var h: Dictionary = hist[hist.size() - 1]
+		out.append({"tag": "RESULTADO", "title": String(h.get("n", "Torneo")) + " · " + String(h.get("res", "")), "body": "Balance de la última cita: " + String(h.get("res", "")) + ". Puntos sumados: " + str(int(h.get("pts", 0))) + " ATP.", "date": "Temporada " + str(int(d.season)), "cta": "VER CALENDARIO", "action": "calendar", "surface": _career_surface_for(String(h.get("n", "")))})
+	var best := int(facts.get("best_rank", rank))
+	out.append({"tag": "RANKING", "title": "PUESTO #" + str(rank) + " ATP", "body": "Tu mejor ranking es #" + str(best) + ". " + ("Estás en zona de clasificación directa." if rank <= 100 else "Sigue sumando puntos para entrar en el cuadro principal."), "date": "Semana " + str(int(d.week)), "cta": "VER RANKING", "action": "player", "surface": "hard"})
+	var nxt := _career_next_event()
+	var nsurf := String(nxt.get("def", {}).get("s", "hard")) if nxt.has("def") else "hard"
+	out.append({"tag": "PRÓXIMO", "title": String(nxt.title), "body": String(nxt.sub) + ". Prepara la semana: entrena, descansa o inscríbete.", "date": "Semana " + str(int(d.week)), "cta": "ABRIR CALENDARIO", "action": "calendar", "surface": nsurf})
+	if rank <= 100 or int(d.get("titles", 0)) >= 2:
+		out.push_front({"tag": "OFICIAL · EVENTO ESPECIAL", "title": "¡CONVOCADO CON LA SELECCIÓN PARA LA COPA DAVIS!", "body": "Tu racha no ha pasado desapercibida. El seleccionador te convoca para la próxima eliminatoria. Representa a tu país y suma reputación.", "date": "Temporada " + str(int(d.season)), "cta": "VER CALENDARIO", "action": "calendar", "surface": "clay"})
+	if hist.is_empty() and champs.is_empty():
+		out.push_front({"tag": "OFICIAL · DEBUT", "title": "¡EL CAMINO COMIENZA!", "body": "Debut en el circuito profesional: arrancas en el puesto #" + str(rank) + " del ranking ATP. Tienes 10 torneos por temporada para escalar.", "date": "Temporada " + str(int(d.season)), "cta": "VER CALENDARIO", "action": "calendar", "surface": "hard"})
+	return out
+
+func _career_card_style(bg: Color, border: Color) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.border_color = border
+	st.border_width_left = 1
+	st.border_width_right = 1
+	st.border_width_top = 3
+	st.border_width_bottom = 1
+	st.set_corner_radius_all(12)
+	st.shadow_color = Color(0, 0, 0, 0.35)
+	st.shadow_size = 8
+	st.shadow_offset = Vector2(0, 4)
+	return st
+
+func _career_stars(n: int, total: int = 5, size: int = 12) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 2)
+	for i in total:
+		var ic := _career_icon("star", size, CC_GOLD if i < n else CC_MUTED)
+		if i >= n:
+			ic.dim = true
+		h.add_child(ic)
+	return h
+
+func _career_action_card(title: String, subtitle: String, icon_kind: String, accent: Color, on_press: Callable, enabled: bool = true, badge: String = "", footer: String = "", height: float = 350.0, width: float = 196.0, stars: int = 0) -> Button:
+	var b := Button.new()
+	b.flat = false
+	b.custom_minimum_size = Vector2(width, height)
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_stylebox_override("normal", _career_card_style(accent.darkened(0.80), accent.darkened(0.32)))
+	b.add_theme_stylebox_override("hover", _career_card_style(accent.darkened(0.68), accent))
+	b.add_theme_stylebox_override("pressed", _career_card_style(accent.darkened(0.86), accent))
+	b.add_theme_stylebox_override("focus", _career_card_style(accent.darkened(0.80), CC_GOLD))
+	b.add_theme_stylebox_override("disabled", _career_card_style(Color("#0a1626"), CC_BORDER.darkened(0.25)))
+	b.disabled = not enabled
+	var wm := _career_icon(icon_kind, 190, accent, accent)
+	wm.modulate = Color(1, 1, 1, 0.055)
+	wm.position = Vector2(width * 0.5 - 95.0, height - 210.0)
+	wm.size = Vector2(190, 190)
+	b.add_child(wm)
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	m.add_theme_constant_override("margin_left", 12)
+	m.add_theme_constant_override("margin_right", 12)
+	m.add_theme_constant_override("margin_top", 12)
+	m.add_theme_constant_override("margin_bottom", 12)
+	b.add_child(m)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 6)
+	m.add_child(v)
+	if badge != "":
+		v.add_child(_career_label(badge, 9, accent if enabled else CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER, false, width - 30.0, true))
+	var ic := _career_icon(icon_kind, 72, accent if enabled else CC_MUTED, accent)
+	if not enabled:
+		ic.dim = true
+	v.add_child(_career_center(ic))
+	v.add_child(_career_label(title, 20, CC_TEXT if enabled else CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER, true, width - 28.0, true))
+	v.add_child(_career_label(subtitle, 11, CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER, true, width - 28.0))
+	if stars > 0:
+		v.add_child(_career_center(_career_stars(stars)))
+	if footer != "":
+		v.add_child(_career_label(footer, 10, accent if enabled else CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER, true, width - 28.0))
+	b.pressed.connect(on_press)
+	return b
+
+func _career_topbar() -> PanelContainer:
+	var d = career.data
+	var p := _career_panel(CC_PANEL, CC_BORDER, 14, 0, 2)
+	p.custom_minimum_size = Vector2(1240, 86)
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override("margin_left", 18)
+	m.add_theme_constant_override("margin_right", 18)
+	m.add_theme_constant_override("margin_top", 8)
+	m.add_theme_constant_override("margin_bottom", 8)
+	p.add_child(m)
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", 14)
+	m.add_child(h)
+	var logo := HBoxContainer.new()
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo.add_theme_constant_override("separation", 8)
+	logo.add_child(_career_icon("ball", 44, CC_GOLD))
+	var lv := VBoxContainer.new()
+	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lv.add_theme_constant_override("separation", 0)
+	lv.add_child(_career_label("MODO CARRERA", 10, CC_MUTED, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	lv.add_child(_career_label(String(d.name).to_upper(), 19, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	logo.add_child(lv)
+	h.add_child(logo)
+	h.add_child(_career_vsep())
+	h.add_child(_career_stat_block("Ranking ATP", "#" + str(career.my_rank()), "rank", CC_GOLD, 108))
+	h.add_child(_career_vsep())
+	var en := VBoxContainer.new()
+	en.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	en.add_theme_constant_override("separation", 1)
+	en.add_child(_career_label("ENERGÍA", 9, CC_MUTED))
+	var er := HBoxContainer.new()
+	er.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	er.add_theme_constant_override("separation", 6)
+	er.add_child(_career_bar(career.energy(), 100.0, CC_GREEN, 124.0, 12.0))
+	er.add_child(_career_label(str(int(round(career.energy()))) + "%", 12, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	en.add_child(er)
+	h.add_child(en)
+	h.add_child(_career_vsep())
+	var lf := VBoxContainer.new()
+	lf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lf.add_theme_constant_override("separation", 1)
+	lf.add_child(_career_label("NIVEL / FORMA", 9, CC_MUTED))
+	var lr := HBoxContainer.new()
+	lr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lr.add_theme_constant_override("separation", 6)
+	lr.add_child(_career_label("NIVEL " + str(_career_level()), 13, CC_CYAN, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	lr.add_child(_career_bar(career.form(), 100.0, CC_CYAN, 82.0, 9.0))
+	lr.add_child(_career_label(str(int(round(career.form()))), 11, CC_TEXT))
+	lf.add_child(lr)
+	h.add_child(lf)
+	h.add_child(_career_vsep())
+	h.add_child(_career_stat_block("Puntos", _career_money(int(d.pts)) + " PT", "coin", CC_GOLD, 118))
+	h.add_child(_career_vsep())
+	var wk := VBoxContainer.new()
+	wk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wk.add_theme_constant_override("separation", 0)
+	wk.add_child(_career_label("CALENDARIO", 9, CC_MUTED))
+	var wr := HBoxContainer.new()
+	wr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wr.add_theme_constant_override("separation", 5)
+	wr.add_child(_career_icon("calendar", 17, CC_CYAN))
+	wr.add_child(_career_label("SEMANA " + str(int(d.week)) + " / " + _career_month(int(d.week)), 12, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	wk.add_child(wr)
+	wk.add_child(_career_label("TEMPORADA " + str(int(d.season)), 9, CC_MUTED))
+	h.add_child(wk)
+	return p
+
+func _career_nav(active: String) -> PanelContainer:
+	var p := _career_panel(CC_PANEL, CC_BORDER, 12, 0, 1)
+	p.custom_minimum_size = Vector2(1240, 46)
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override("margin_left", 8)
+	m.add_theme_constant_override("margin_right", 8)
+	m.add_theme_constant_override("margin_top", 5)
+	m.add_theme_constant_override("margin_bottom", 5)
+	p.add_child(m)
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", 6)
+	m.add_child(h)
+	var items: Array = [
+		["inicio", "INICIO", func(): show_hub("")],
+		["noticias", "NOTICIAS", func(): show_career_news()],
+		["calendario", "CALENDARIO", func(): show_calendar()],
+		["trofeos", "TROFEOS", func(): show_trophies()],
+		["entrenar", "ENTRENAR", func(): show_training_select()],
+	]
+	for item in items:
+		var b := _btn(String(item[1]), String(item[0]) == active)
+		b.custom_minimum_size = Vector2(112, 30)
+		b.add_theme_font_size_override("font_size", 11)
+		b.pressed.connect(item[2])
+		h.add_child(b)
+	var spacer := Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(spacer)
+	h.add_child(_career_label("A SELECCIONAR · B VOLVER · START OPCIONES", 9, CC_MUTED))
+	var mb := _btn("MENÚ")
+	mb.custom_minimum_size = Vector2(90, 30)
+	mb.add_theme_font_size_override("font_size", 11)
+	mb.pressed.connect(func(): sfx.play("click"); back_to_menu.emit())
+	h.add_child(mb)
+	return p
+
+func _career_portrait(w: int, h: int) -> SubViewportContainer:
+	var svc := SubViewportContainer.new()
+	svc.custom_minimum_size = Vector2(w, h)
+	svc.stretch = true
+	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vp := SubViewport.new()
+	vp.size = Vector2i(w, h)
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	svc.add_child(vp)
+	var fig := PlayerFig.new(1, false)
+	vp.add_child(fig)
+	var cam := Camera3D.new()
+	vp.add_child(cam)
+	cam.fov = 38.0
+	cam.transform = Transform3D(Basis(), Vector3(0.0, 1.52, 2.35)).looking_at(Vector3(0.0, 1.38, 0.0), Vector3.UP)
+	var key := DirectionalLight3D.new()
+	vp.add_child(key)
+	key.rotation_degrees = Vector3(-35.0, -35.0, 0.0)
+	key.light_energy = 1.4
+	key.light_color = Color("#fff2dc")
+	var rim := DirectionalLight3D.new()
+	vp.add_child(rim)
+	rim.rotation_degrees = Vector3(-20.0, 160.0, 0.0)
+	rim.light_energy = 1.1
+	rim.light_color = Color("#8fd0ff")
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_CLEAR_COLOR
+	e.background_color = Color(0, 0, 0, 0)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("#7d8fae")
+	e.ambient_light_energy = 0.6
+	env.environment = e
+	vp.add_child(env)
+	return svc
+
+func _career_player_card() -> PanelContainer:
+	var d = career.data
+	var p := _career_panel(CC_PANEL, CC_BORDER, 14, 0, 2)
+	p.custom_minimum_size = Vector2(292, 520)
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override("margin_left", 12)
+	m.add_theme_constant_override("margin_right", 12)
+	m.add_theme_constant_override("margin_top", 8)
+	m.add_theme_constant_override("margin_bottom", 10)
+	p.add_child(m)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 5)
+	m.add_child(v)
+	v.add_child(_career_portrait(260, 218))
+	v.add_child(_career_label(String(d.name).to_upper(), 21, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	v.add_child(_career_label(_career_status(), 10, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	v.add_child(_career_label("MEJOR RANKING #" + str(_career_best_rank()) + " · TEMPORADA " + str(int(d.season)), 9, CC_MUTED))
+	v.add_child(_career_label("AÑOS EN EL CIRCUITO: " + str(int(d.season)), 9, CC_MUTED))
+	v.add_child(HSeparator.new())
+	for row in [["SAQUE", "saque", CC_GOLD], ["DERECHA", "derecha", CC_GREEN], ["REVÉS", "reves", CC_CYAN], ["VOLEA", "volea", CC_GOLD2], ["VELOCIDAD", "velocidad", CC_GREEN]]:
+		v.add_child(_career_stat_row(String(row[0]), _career_attr(String(row[1])), row[2]))
+	var b := _btn("EQUIPAMIENTO / HABILIDADES")
+	b.custom_minimum_size = Vector2(260, 34)
+	b.add_theme_font_size_override("font_size", 11)
+	b.pressed.connect(func(): sfx.play("click"); show_player())
+	v.add_child(b)
+	return p
+
+func _career_news_panel() -> PanelContainer:
+	var p := _career_panel(CC_PANEL, CC_BORDER, 14, 0, 2)
+	p.custom_minimum_size = Vector2(296, 520)
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override("margin_left", 12)
+	m.add_theme_constant_override("margin_right", 12)
+	m.add_theme_constant_override("margin_top", 10)
+	m.add_theme_constant_override("margin_bottom", 10)
+	p.add_child(m)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 7)
+	m.add_child(v)
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_theme_constant_override("separation", 6)
+	head.add_child(_career_icon("news", 20, CC_GOLD))
+	head.add_child(_career_label("NOTICIAS DEL CIRCUITO", 13, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	v.add_child(head)
+	var items := _career_news_items()
+	var it: Dictionary = items[0]
+	v.add_child(_career_label(String(it.tag), 9, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	v.add_child(_career_label(String(it.title), 19, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, true, 264.0, true))
+	v.add_child(_career_label(String(it.body), 11, CC_MUTED, HORIZONTAL_ALIGNMENT_LEFT, true, 264.0))
+	var nb := _btn("VER TODAS LAS NOTICIAS")
+	nb.custom_minimum_size = Vector2(264, 32)
+	nb.add_theme_font_size_override("font_size", 10)
+	nb.pressed.connect(func(): sfx.play("click"); show_career_news())
+	v.add_child(nb)
+	v.add_child(HSeparator.new())
+	var nxt := _career_next_event()
+	v.add_child(_career_label("PRÓXIMO EVENTO", 9, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	v.add_child(_career_label(String(nxt.title), 15, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, true, 264.0, true))
+	v.add_child(_career_label(String(nxt.sub), 10, CC_MUTED, HORIZONTAL_ALIGNMENT_LEFT, true, 264.0))
+	var cb := _btn("ABRIR CALENDARIO")
+	cb.custom_minimum_size = Vector2(264, 32)
+	cb.add_theme_font_size_override("font_size", 10)
+	cb.pressed.connect(func(): sfx.play("click"); show_calendar())
+	v.add_child(cb)
+	return p
+
+func _career_next_strip() -> PanelContainer:
+	var nxt := _career_next_event()
+	var p := _career_panel(CC_PANEL, CC_BORDER, 12, 0, 1)
+	p.custom_minimum_size = Vector2(620, 140)
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override("margin_left", 14)
+	m.add_theme_constant_override("margin_right", 14)
+	m.add_theme_constant_override("margin_top", 10)
+	m.add_theme_constant_override("margin_bottom", 10)
+	p.add_child(m)
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", 12)
+	m.add_child(h)
+	h.add_child(_career_center(_career_icon("calendar", 54, CC_CYAN)))
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 2)
+	v.add_child(_career_label("PRÓXIMO TORNEO", 9, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	v.add_child(_career_label(String(nxt.title), 21, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	v.add_child(_career_label(String(nxt.sub), 11, CC_MUTED, HORIZONTAL_ALIGNMENT_LEFT, true, 380.0))
+	h.add_child(v)
+	var b := _btn("VER CALENDARIO")
+	b.custom_minimum_size = Vector2(150, 34)
+	b.add_theme_font_size_override("font_size", 10)
+	b.pressed.connect(func(): sfx.play("click"); show_calendar())
+	h.add_child(_career_center(b))
+	return p
+
+func _career_trophy_card(name: String, season: int, locked: bool, requirement: String = "") -> PanelContainer:
+	var p := _career_panel(CC_PANEL, CC_BORDER, 12, 0, 1)
+	p.custom_minimum_size = Vector2(390, 180)
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override("margin_left", 10)
+	m.add_theme_constant_override("margin_right", 10)
+	m.add_theme_constant_override("margin_top", 8)
+	m.add_theme_constant_override("margin_bottom", 8)
+	p.add_child(m)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 3)
+	m.add_child(v)
+	var ic := _career_icon("trophy", 62, CC_GOLD if not locked else CC_MUTED, CC_CYAN)
+	ic.dim = locked
+	v.add_child(_career_center(ic))
+	v.add_child(_career_label(name.to_upper(), 13, CC_TEXT if not locked else CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER, true, 360.0, true))
+	v.add_child(_career_label(("CAMPEÓN · TEMPORADA " + str(season)) if not locked else requirement, 10, CC_GOLD if not locked else CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER, true, 360.0))
+	if locked:
+		v.add_child(_career_center(_career_icon("lock", 18, CC_MUTED)))
+	return p
+
+
 func show_menu(p_career: Career) -> void :
 	career = p_career
+	_set_career_backdrop(false)
 	_clear()
+	if version_label != null:
+		version_label.visible = true
 	root_box.add_child(_title("TENIS ARCADE 3D"))
-	root_box.add_child(_sub("ELIGE MODO DE JUEGO"))
-	var wt: = _btn("WORLD TOUR", true)
+	root_box.add_child(_sub("CONSTRUYE TU LEYENDA EN EL CIRCUITO"))
+	var wt: = _btn("MODO CARRERA", true)
 	wt.custom_minimum_size = Vector2(340, 52)
 	wt.pressed.connect( func():
 		sfx.play("click")
@@ -379,18 +1080,87 @@ func show_tourney(st: Dictionary, msg: = "") -> void :
 
 func show_create() -> void :
 	_clear()
-	root_box.add_child(_title("MODO CARRERA", 44))
-	root_box.add_child(_sub("CREA TU JUGADOR"))
-	var name_in: = LineEdit.new()
+	_set_career_backdrop(true)
+	if version_label != null:
+		version_label.visible = true
+	root_box.add_child(_career_label("MODO CARRERA", 34, CC_TEXT, HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+	root_box.add_child(_career_label("CREA TU JUGADOR Y EMPIEZA EN EL CIRCUITO", 12, CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+	var body := HBoxContainer.new()
+	body.custom_minimum_size = Vector2(1240, 480)
+	body.add_theme_constant_override("separation", 14)
+	root_box.add_child(body)
+	var left := _career_panel(CC_PANEL, CC_BORDER, 14, 0, 2)
+	left.custom_minimum_size = Vector2(360, 480)
+	body.add_child(left)
+	var lm := MarginContainer.new()
+	lm.add_theme_constant_override("margin_left", 12)
+	lm.add_theme_constant_override("margin_right", 12)
+	lm.add_theme_constant_override("margin_top", 8)
+	lm.add_theme_constant_override("margin_bottom", 10)
+	left.add_child(lm)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 5)
+	lm.add_child(lv)
+	lv.add_child(_career_portrait(330, 280))
+	var preview := _career_label("NUEVO JUGADOR", 22, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true)
+	lv.add_child(preview)
+	lv.add_child(_career_label("PROMESA DEL CIRCUITO", 10, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	lv.add_child(_career_label("Empiezas en el puesto #25 del ranking ATP.", 10, CC_MUTED))
+	lv.add_child(HSeparator.new())
+	for row in [["SAQUE", "saque", CC_GOLD], ["DERECHA", "derecha", CC_GREEN], ["REVÉS", "reves", CC_CYAN], ["VOLEA", "volea", CC_GOLD2], ["VELOCIDAD", "velocidad", CC_GREEN]]:
+		lv.add_child(_career_stat_row(String(row[0]), _career_attr(String(row[1])), row[2]))
+	var right := _career_panel(CC_PANEL, CC_BORDER, 14, 0, 2)
+	right.custom_minimum_size = Vector2(866, 480)
+	body.add_child(right)
+	var rm := MarginContainer.new()
+	rm.add_theme_constant_override("margin_left", 18)
+	rm.add_theme_constant_override("margin_right", 18)
+	rm.add_theme_constant_override("margin_top", 14)
+	rm.add_theme_constant_override("margin_bottom", 14)
+	right.add_child(rm)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 10)
+	rm.add_child(rv)
+	rv.add_child(_career_label("DATOS DEL JUGADOR", 12, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	var name_in := LineEdit.new()
 	name_in.max_length = 14
 	name_in.placeholder_text = "Tu nombre"
 	name_in.text = career.data.name if career != null else ""
-	name_in.custom_minimum_size = Vector2(320, 52)
+	name_in.custom_minimum_size = Vector2(520, 54)
 	name_in.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_in.add_theme_font_size_override("font_size", 24)
-	root_box.add_child(_row([name_in]))
-	root_box.add_child(_sub("Empiezas en el último puesto del ranking de 25 jugadores. 10 torneos por temporada."))
-	var start: = _btn("EMPEZAR CARRERA", false, true)
+	name_in.add_theme_color_override("font_color", CC_TEXT)
+	name_in.add_theme_color_override("font_placeholder_color", CC_MUTED)
+	name_in.add_theme_color_override("caret_color", CC_GOLD)
+	name_in.add_theme_stylebox_override("normal", _career_style(CC_PANEL2, CC_BORDER, 10, 8, 1))
+	name_in.add_theme_stylebox_override("focus", _career_style(CC_PANEL2, CC_GOLD, 10, 8, 2))
+	name_in.text_changed.connect(func(t: String): preview.text = (t.strip_edges().to_upper() if t.strip_edges() != "" else "NUEVO JUGADOR"))
+	rv.add_child(_career_center(name_in))
+	rv.add_child(_career_label("Tu nombre aparecerá en el ranking, las noticias y la vitrina de trofeos.", 10, CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	var stats_row := HBoxContainer.new()
+	stats_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	stats_row.add_theme_constant_override("separation", 8)
+	stats_row.add_child(_career_news_mini("RANKING INICIAL", "#25", CC_GOLD))
+	stats_row.add_child(_career_news_mini("TORNEOS", "10", CC_CYAN))
+	stats_row.add_child(_career_news_mini("ENERGÍA", "100%", CC_GREEN))
+	rv.add_child(stats_row)
+	var info := _career_panel(CC_PANEL2, CC_BORDER, 10, 12, 1)
+	info.custom_minimum_size = Vector2(820, 0)
+	var iv := VBoxContainer.new()
+	iv.add_theme_constant_override("separation", 4)
+	info.add_child(iv)
+	iv.add_child(_career_label("EMPIEZAS CON 3 PUNTOS DE MEJORA", 11, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	iv.add_child(_career_label("Sube potencia, velocidad o precisión desde JUGADOR / HABILIDADES. Cada victoria suma puntos de mejora y cada torneo consume energía.", 11, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, true, 790.0))
+	iv.add_child(_career_label("La carrera se guarda automáticamente. Puedes descansar, entrenar y competir en 10 torneos por temporada.", 10, CC_MUTED, HORIZONTAL_ALIGNMENT_LEFT, true, 790.0))
+	rv.add_child(info)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rv.add_child(spacer)
+	var btns := HBoxContainer.new()
+	btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	btns.add_theme_constant_override("separation", 12)
+	var start := _btn("EMPEZAR CARRERA", true)
+	start.custom_minimum_size = Vector2(260, 46)
 	start.pressed.connect( func():
 		sfx.play("click")
 		var nm: = name_in.text.strip_edges()
@@ -401,173 +1171,489 @@ func show_create() -> void :
 		career.new_career(nm)
 		tab = "cal"
 		show_hub(""))
-	root_box.add_child(_row([start]))
-	var back: = _btn("VOLVER")
-	back.pressed.connect( func(): sfx.play("click");back_to_menu.emit())
-	root_box.add_child(_row([back]))
-	start.grab_focus()
+	btns.add_child(start)
+	var back := _btn("VOLVER")
+	back.custom_minimum_size = Vector2(180, 46)
+	back.pressed.connect(func(): sfx.play("click"); back_to_menu.emit())
+	btns.add_child(back)
+	rv.add_child(btns)
+	name_in.grab_focus()
 
+func _career_kv(label: String, value: String, col: Color = CC_TEXT) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", 8)
+	h.add_child(_career_label(label, 11, CC_MUTED))
+	var sp := Control.new()
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(sp)
+	h.add_child(_career_label(value, 12, col, HORIZONTAL_ALIGNMENT_RIGHT, false, -1.0, true))
+	return h
 
 func show_hub(msg: String, ok: = true) -> void :
 	if msg != "":
 		career_msg = msg
 		career_msg_ok = ok
 	_clear()
+	_set_career_backdrop(true)
+	if career == null:
+		show_menu(null)
+		return
 	var d = career.data
-	root_box.add_child(_career_header())
+	root_box.add_child(_career_topbar())
 	if career_msg != "":
-		var mp: = _panel()
-		var ml: = _sub(career_msg, 15, Color("#cfffc9") if career_msg_ok else Color("#ffd0d0"))
-		ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ml.custom_minimum_size = Vector2(860, 0)
-		mp.add_child(ml)
+		var mp := _career_panel(CC_PANEL2, CC_BORDER, 10, 10, 1)
+		mp.custom_minimum_size = Vector2(1240, 0)
+		mp.add_child(_career_label(career_msg, 12, CC_GREEN if career_msg_ok else CC_RED, HORIZONTAL_ALIGNMENT_LEFT, true, 1210.0))
 		root_box.add_child(mp)
 		career_msg = ""
-	var season_over: bool = d.tIdx >= Career.CAL.size()
-	if not season_over:
-		var idx: int = d.tour.idx if d.tour else d.tIdx
-		var def: Dictionary = Career.CAL[idx]
-		var T: Dictionary = Career.TIERS[def.t]
-		var card: = _panel()
-		var vb: = VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 6)
-		card.add_child(vb)
-		vb.add_child(_sub(T.n + " · " + ({"clay": "Arcilla", "grass": "Césped", "hard": "Pista dura"}[def.s]) + " · " + str(int(pow(2, T.rounds))) + " jugadores", 13))
-		var rd: String
-		var opp = null
-		if d.tour:
-			rd = career.round_name(T, d.tour.round)
-			opp = career.current_opp()
-		else:
-			rd = career.round_name(T, 0)
-		vb.add_child(_title(def.n + " · " + rd, 26, Color.WHITE))
-		if opp != null:
-			var st: = career.standings()
-			var orank: = 1
-			for i in st.size():
-				if st[i].n == opp.n:
-					orank = i + 1
-			var sty_txt: = " · " + Career.style_name(int(opp.get("sty", 1)))
-			var pers_txt: String = Career.pers_name(Career.pers_of(opp.n))
-			if pers_txt != "":
-				sty_txt += " · " + pers_txt
-			vb.add_child(_sub("Rival: " + opp.n + " (#" + str(orank) + ") " + Career.stars(opp.r) + sty_txt + " · Nivel " + str(int(round(float(opp.r) * 100.0))) + "%", 15, Color("#ffe27a")))
-			var brtxt: = ""
-			var cur_round: int = d.tour.round if d.tour else 0
-			for ri in T.rounds:
-				var rname: String = career.round_name(T, ri)
-				brtxt += (" > " if ri > 0 else "") + ("[" + rname + "]" if ri == cur_round else rname)
-			vb.add_child(_sub("Cuadro: " + brtxt, 13, Color("#9fb3e8")))
-		else:
-			vb.add_child(_sub("Se sortea el cuadro al empezar. Cada ronda: 1 set (GS: mejor de 3 desde semis).", 13))
-		var btns: = []
-		var due: bool = career.at_tournament()
-		if not d.tour:
-			vb.add_child(_sub("Torneo: -" + str(career.tourn_cost(idx)) + "% energía · Entrenar: -" + str(Career.TRAIN_COST) + "% · Descansar: energía al 100%, la forma baja un poco" + (" · Descansar o entrenar esta semana = no te inscribes" if due else ""), 12, Color("#9fb3e8")))
-		var cost: int = career.tourn_cost(idx)
-		if due:
-			var pb: = _btn("JUGAR " + ("PARTIDO" if d.tour else "TORNEO"), false, true)
-			pb.disabled = not d.tour and not career.can_enter()
-			pb.pressed.connect( func(): sfx.play("click");play_career_match.emit())
-			btns.append(pb)
-			focus_first = pb
-			if not d.tour and career.energy() < cost:
-				vb.add_child(_sub("Sin energía para inscribirte (necesitas " + str(cost) + "%). Descansa para recuperarla.", 13, Color("#ffd0d0")))
-		else:
-			var fw: int = career.tourn_week() - int(d.week)
-			vb.add_child(_sub("El torneo empieza en la semana " + str(career.tourn_week()) + ". " + ("Falta 1 semana." if fw == 1 else "Faltan " + str(fw) + " semanas."), 13, Color("#ffe27a")))
-		if not d.tour:
-			var rb: = _btn("DESCANSAR", not due)
-			rb.pressed.connect( func():
-				sfx.play("click")
-				show_hub(career.rest_week()))
-			btns.append(rb)
-			if not due:
-				focus_first = rb
-			var tb2: = _btn("ENTRENAR · LATAS", true)
-			tb2.disabled = not career.can_train()
-			tb2.pressed.connect( func():
-				sfx.play("click")
-				training_from = "career"
-				training_mode = "cans"
-				play_training.emit())
-			btns.append(tb2)
-			var tb3: = _btn("ENTRENAR · DIANAS", false)
-			tb3.disabled = not career.can_train()
-			tb3.pressed.connect( func():
-				sfx.play("click")
-				training_from = "career"
-				training_mode = "targets"
-				play_training.emit())
-			btns.append(tb3)
-		if d.free > 0:
-			var up: = _btn("MEJORAR (" + str(int(d.free)) + ")", true)
-			up.pressed.connect( func(): sfx.play("click");tab = "stats";show_hub(""))
-			btns.append(up)
-		vb.add_child(_row(btns))
-		root_box.add_child(card)
+	var body := HBoxContainer.new()
+	body.custom_minimum_size = Vector2(1240, 520)
+	body.add_theme_constant_override("separation", 14)
+	root_box.add_child(body)
+	body.add_child(_career_player_card())
+	var center := VBoxContainer.new()
+	center.custom_minimum_size = Vector2(620, 520)
+	center.add_theme_constant_override("separation", 12)
+	body.add_child(center)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	center.add_child(actions)
+	var can_train := career.can_train()
+	var train_card := _career_action_card("ENTRENAR", "Mejora tus atributos y táctica", "train", CC_GREEN, func(): sfx.play("click"); show_training_select(), can_train, "SEMANA DE TRABAJO", "-" + str(Career.TRAIN_COST) + "% ENERGÍA")
+	actions.add_child(train_card)
+	var season_over := int(d.tIdx) >= Career.CAL.size()
+	var due := career.at_tournament()
+	var title := "TORNEO"
+	var sub := "Compite en el circuito y suma puntos ATP"
+	var footer := "PRÓXIMO: " + String(_career_next_event().title)
+	var tour_action: Callable
+	if season_over:
+		title = "NUEVA TEMPORADA"
+		sub = "Cierra el año y empieza el siguiente"
+		footer = "LOS PUNTOS SE REDUCEN A LA MITAD"
+		tour_action = func(): sfx.play("click"); career.end_season(); show_hub("Empieza la temporada " + str(int(career.data.season)) + ".")
+	elif due and d.tour != null:
+		title = "CONTINUAR"
+		sub = "Tu torneo está en marcha"
+		footer = "RONDA: " + career.round_name(Career.TIERS[Career.CAL[int(d.tour.idx)].t], int(d.tour.round)).to_upper()
+		tour_action = func(): sfx.play("click"); show_calendar()
+	elif due and career.can_enter():
+		title = "INSCRIPCIÓN ABIERTA"
+		sub = "Consulta el torneo y confirma tu inscripción"
+		footer = "COSTE: -" + str(career.tourn_cost(int(d.tIdx))) + "% ENERGÍA"
+		tour_action = func(): sfx.play("click"); show_calendar()
 	else:
-		var st: = career.standings()
-		var card: = _panel()
-		var vb: = VBoxContainer.new()
-		card.add_child(vb)
-		vb.add_child(_title("Fin de temporada " + str(d.season), 26, Color("#ffd23f")))
-		vb.add_child(_sub("Terminas #" + str(career.my_rank()) + " con " + str(d.pts) + " puntos. Campeón: " + st[0].n + "."))
-		var nb: = _btn("NUEVA TEMPORADA", true)
-		nb.pressed.connect( func():
-			sfx.play("click")
-			career.end_season()
-			show_hub("Empieza la temporada " + str(career.data.season) + ". Los puntos se reducen a la mitad."))
-		vb.add_child(_row([nb]))
-		focus_first = nb
-		root_box.add_child(card)
-
-	var tabs: = HBoxContainer.new()
-	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
-	tabs.add_theme_constant_override("separation", 8)
-	for t in [["cal", "CALENDARIO"], ["rank", "RANKING"], ["stats", "JUGADOR" + (" (" + str(d.free) + ")" if d.free > 0 else "")]]:
-		var tb: = _btn(t[1])
-		tb.custom_minimum_size = Vector2(150, 36)
-		var tid: String = t[0]
-		if tid == tab:
-			tb.add_theme_stylebox_override("normal", ( func() -> StyleBoxFlat:
-				var s: = StyleBoxFlat.new()
-				s.bg_color = Color("#3a5cd4")
-				s.set_corner_radius_all(18)
-				return s).call())
-		if tid == "cal":
-			tb.pressed.connect( func(): sfx.play("click");show_calendar())
-		else:
-			tb.pressed.connect( func(): sfx.play("click");tab = tid;show_hub(""))
-		tabs.add_child(tb)
-	root_box.add_child(tabs)
-	var content: = _panel()
-	content.custom_minimum_size = Vector2(900, 260)
-	root_box.add_child(content)
-	if tab == "cal":
-		content.add_child(_calendar_table())
-	elif tab == "rank":
-		content.add_child(_rank_table())
-	else:
-		content.add_child(_stats_table())
-	var bot: = []
-	var mb: = _btn("MENÚ PRINCIPAL")
-	mb.pressed.connect( func(): sfx.play("click");back_to_menu.emit())
-	bot.append(mb)
-	var del: = _btn("BORRAR CARRERA")
-	del.pressed.connect( func():
-		sfx.play("click")
-		Career.delete_save()
-		career_deleted.emit())
-	bot.append(del)
-	root_box.add_child(_row(bot))
+		footer = "ABRE EL CALENDARIO PARA VER LA SEMANA"
+		tour_action = func(): sfx.play("click"); show_calendar()
+	var tour_card := _career_action_card(title, sub, "trophy", CC_GOLD, tour_action, true, "CIRCUITO ATP", footer)
+	actions.add_child(tour_card)
+	var rest_footer := "ENERGÍA AL 100%" if not due else "SI DESCANSAS, NO TE INSCRIBES"
+	var rest_card := _career_action_card("DESCANSAR", "Recupera energía y reduce fatiga", "rest", CC_CYAN, func(): sfx.play("click"); show_hub(career.rest_week()), d.tour == null, "RECUPERACIÓN", rest_footer)
+	actions.add_child(rest_card)
+	center.add_child(_career_next_strip())
+	body.add_child(_career_news_panel())
+	root_box.add_child(_career_nav("inicio"))
 	if focus_first == null:
-		for c in tabs.get_children():
-			if c is Button:
-				focus_first = c
-				break
+		focus_first = train_card if can_train else tour_card
 	if focus_first != null:
 		focus_first.grab_focus()
+
+func show_player() -> void :
+	_clear()
+	_set_career_backdrop(true)
+	if career == null:
+		show_menu(null)
+		return
+	var d = career.data
+	root_box.add_child(_career_topbar())
+	root_box.add_child(_career_label("JUGADOR / HABILIDADES", 28, CC_TEXT, HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+	var body := HBoxContainer.new()
+	body.custom_minimum_size = Vector2(1240, 500)
+	body.add_theme_constant_override("separation", 14)
+	root_box.add_child(body)
+	var left := _career_panel(CC_PANEL, CC_BORDER, 14, 0, 2)
+	left.custom_minimum_size = Vector2(340, 500)
+	body.add_child(left)
+	var lm := MarginContainer.new()
+	lm.add_theme_constant_override("margin_left", 12)
+	lm.add_theme_constant_override("margin_right", 12)
+	lm.add_theme_constant_override("margin_top", 8)
+	lm.add_theme_constant_override("margin_bottom", 10)
+	left.add_child(lm)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 5)
+	lm.add_child(lv)
+	lv.add_child(_career_portrait(310, 220))
+	lv.add_child(_career_label(String(d.name).to_upper(), 24, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	lv.add_child(_career_label(_career_status(), 11, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	lv.add_child(_career_label("MEJOR RANKING #" + str(_career_best_rank()) + " · TEMPORADA " + str(int(d.season)), 9, CC_MUTED))
+	lv.add_child(HSeparator.new())
+	for row in [["SAQUE", "saque", CC_GOLD], ["DERECHA", "derecha", CC_GREEN], ["REVÉS", "reves", CC_CYAN], ["VOLEA", "volea", CC_GOLD2], ["VELOCIDAD", "velocidad", CC_GREEN]]:
+		lv.add_child(_career_stat_row(String(row[0]), _career_attr(String(row[1])), row[2]))
+	var right := VBoxContainer.new()
+	right.custom_minimum_size = Vector2(880, 500)
+	right.add_theme_constant_override("separation", 10)
+	body.add_child(right)
+	var rp := _career_panel(CC_PANEL, CC_BORDER, 12, 10, 2)
+	rp.custom_minimum_size = Vector2(880, 236)
+	right.add_child(rp)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 4)
+	rp.add_child(rv)
+	rv.add_child(_career_label("CLASIFICACIÓN ATP", 12, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(856, 190)
+	rv.add_child(scroll)
+	scroll.add_child(_rank_table())
+	var up := _career_panel(CC_PANEL, CC_BORDER, 12, 10, 2)
+	up.custom_minimum_size = Vector2(880, 250)
+	up.add_child(_stats_table())
+	right.add_child(up)
+	var del := Button.new()
+	del.text = "BORRAR CARRERA"
+	del.flat = true
+	del.add_theme_font_size_override("font_size", 9)
+	del.add_theme_color_override("font_color", CC_RED)
+	del.add_theme_color_override("font_hover_color", Color("#ff9b91"))
+	del.pressed.connect(func(): sfx.play("click"); Career.delete_save(); career_deleted.emit())
+	lv.add_child(del)
+	root_box.add_child(_career_nav("inicio"))
+
+func _news_list_button(item: Dictionary, selected: bool) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(392, 82)
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_stylebox_override("normal", _career_card_style(CC_PANEL2 if selected else CC_PANEL, CC_GOLD if selected else CC_BORDER))
+	b.add_theme_stylebox_override("hover", _career_card_style(CC_PANEL2, CC_GOLD))
+	b.add_theme_stylebox_override("pressed", _career_card_style(CC_PANEL, CC_GOLD))
+	b.add_theme_stylebox_override("focus", _career_card_style(Color(0, 0, 0, 0), CC_GOLD2))
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	m.add_theme_constant_override("margin_left", 10)
+	m.add_theme_constant_override("margin_right", 10)
+	m.add_theme_constant_override("margin_top", 7)
+	m.add_theme_constant_override("margin_bottom", 7)
+	b.add_child(m)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 1)
+	m.add_child(v)
+	v.add_child(_career_label(String(item.get("tag", "")), 8, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	v.add_child(_career_label(String(item.get("title", "")), 12, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, true, 366.0, true))
+	v.add_child(_career_label(String(item.get("date", "")), 8, CC_MUTED))
+	return b
+
+func _career_news_mini(label: String, value: String, col: Color) -> PanelContainer:
+	var p := _career_panel(CC_PANEL2, CC_BORDER, 8, 8, 1)
+	p.custom_minimum_size = Vector2(250, 78)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 1)
+	p.add_child(v)
+	v.add_child(_career_label(label, 9, CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+	v.add_child(_career_label(value, 15, col, HORIZONTAL_ALIGNMENT_CENTER, true, 234.0, true))
+	return p
+
+func _career_featured_news(item: Dictionary) -> PanelContainer:
+	var surf := String(item.get("surface", "hard"))
+	var accent := _career_surface_color(surf)
+	var p := _career_panel(CC_PANEL, CC_BORDER, 14, 0, 2)
+	p.custom_minimum_size = Vector2(806, 520)
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 14)
+	m.add_theme_constant_override("margin_right", 14)
+	m.add_theme_constant_override("margin_top", 12)
+	m.add_theme_constant_override("margin_bottom", 12)
+	p.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	m.add_child(v)
+	var banner := PanelContainer.new()
+	banner.custom_minimum_size = Vector2(778, 160)
+	var bs := _career_style(accent.darkened(0.44), accent, 12, 0, 2)
+	banner.add_theme_stylebox_override("panel", bs)
+	v.add_child(banner)
+	var bh := HBoxContainer.new()
+	bh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bh.alignment = BoxContainer.ALIGNMENT_CENTER
+	banner.add_child(bh)
+	var news_tag := String(item.get("tag", ""))
+	if news_tag.find("OFICIAL") >= 0:
+		bh.add_child(_career_portrait(300, 160))
+		var bv := VBoxContainer.new()
+		bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bv.alignment = BoxContainer.ALIGNMENT_CENTER
+		bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bv.add_child(_career_center(_career_icon("medal", 52, CC_GOLD2, CC_CYAN)))
+		bv.add_child(_career_label("SELECCIÓN NACIONAL · COPA DAVIS", 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, true, 430.0, true))
+		bh.add_child(bv)
+	else:
+		var bc := CenterContainer.new()
+		bc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		banner.add_child(bc)
+		var icon_kind := "trophy" if news_tag.find("TÍTULO") >= 0 else "ball"
+		bc.add_child(_career_icon(icon_kind, 96, CC_GOLD2, CC_CYAN))
+	var badge_row := HBoxContainer.new()
+	badge_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	badge_row.add_theme_constant_override("separation", 6)
+	badge_row.add_child(_career_icon("star", 14, CC_GOLD))
+	badge_row.add_child(_career_label("NOTICIA DE PORTADA · " + String(item.get("tag", "")), 9, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	v.add_child(badge_row)
+	v.add_child(_career_label(String(item.get("title", "")), 26, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, true, 770.0, true))
+	v.add_child(_career_label(String(item.get("date", "")) + " · Circuito ATP", 10, CC_MUTED))
+	v.add_child(_career_label(String(item.get("body", "")), 13, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, true, 770.0))
+	var tag := String(item.get("tag", ""))
+	var reward_txt := ""
+	if tag.find("OFICIAL") >= 0:
+		reward_txt = "RECOMPENSAS DE CONVOCATORIA: +500 REPUTACIÓN · +15% MENTALIDAD · EVENTO ESPECIAL DESBLOQUEADO"
+	elif tag.find("TÍTULO") >= 0:
+		reward_txt = "TÍTULO OFICIAL · TROFEO DESBLOQUEADO · PUNTOS ATP ACREDITADOS"
+	elif tag.find("RANKING") >= 0:
+		reward_txt = "OBJETIVO: TOP 100 · +REPUTACIÓN · NUEVAS INVITACIONES"
+	elif tag.find("RESULTADO") >= 0:
+		reward_txt = "PUNTOS ATP SUMADOS · FORMA ACTUALIZADA"
+	elif tag.find("PRÓXIMO") >= 0:
+		reward_txt = "INSCRIPCIÓN ABIERTA · PREPARA LA SEMANA"
+	if reward_txt != "":
+		var rew := _career_panel(CC_PANEL2, CC_GOLD.darkened(0.35), 8, 8, 1)
+		rew.custom_minimum_size = Vector2(770, 0)
+		rew.add_child(_career_label(reward_txt, 10, CC_GOLD2, HORIZONTAL_ALIGNMENT_CENTER, true, 750.0))
+		v.add_child(rew)
+	var cta := String(item.get("cta", ""))
+	if cta != "":
+		var b := _btn(cta, true)
+		b.custom_minimum_size = Vector2(340, 42)
+		b.pressed.connect(func(): sfx.play("click"); _career_news_action(String(item.get("action", ""))))
+		v.add_child(_career_center(b))
+	v.add_child(HSeparator.new())
+	var stats := HBoxContainer.new()
+	stats.alignment = BoxContainer.ALIGNMENT_CENTER
+	stats.add_theme_constant_override("separation", 8)
+	stats.add_child(_career_news_mini("RANKING ATP", "#" + str(career.my_rank()), CC_GOLD))
+	stats.add_child(_career_news_mini("TÍTULOS", str(int(career.data.get("titles", 0))), CC_GOLD2))
+	stats.add_child(_career_news_mini("PRÓXIMO", String(_career_next_event().title), CC_CYAN))
+	v.add_child(stats)
+	return p
+
+func _career_news_action(action: String) -> void:
+	match action:
+		"calendar":
+			show_calendar()
+		"trophies":
+			show_trophies()
+		"player":
+			show_player()
+		_:
+			show_calendar()
+
+func show_career_news() -> void :
+	_clear()
+	_set_career_backdrop(true)
+	if career == null:
+		show_menu(null)
+		return
+	root_box.add_child(_career_topbar())
+	root_box.add_child(_career_label("NOTICIAS DEL CIRCUITO", 28, CC_TEXT, HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+	var body := HBoxContainer.new()
+	body.custom_minimum_size = Vector2(1240, 520)
+	body.add_theme_constant_override("separation", 14)
+	root_box.add_child(body)
+	var items := _career_news_items()
+	career_news_sel = clampi(career_news_sel, 0, items.size() - 1)
+	var left := _career_panel(CC_PANEL, CC_BORDER, 14, 0, 2)
+	left.custom_minimum_size = Vector2(420, 520)
+	body.add_child(left)
+	var lm := MarginContainer.new()
+	lm.add_theme_constant_override("margin_left", 12)
+	lm.add_theme_constant_override("margin_right", 12)
+	lm.add_theme_constant_override("margin_top", 10)
+	lm.add_theme_constant_override("margin_bottom", 10)
+	left.add_child(lm)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 6)
+	lm.add_child(lv)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	head.add_child(_career_icon("news", 20, CC_GOLD))
+	head.add_child(_career_label("FEED DE NOTICIAS", 12, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	lv.add_child(head)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(394, 448)
+	lv.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	scroll.add_child(list)
+	for i in items.size():
+		var idx: int = i
+		var b := _news_list_button(items[i], i == career_news_sel)
+		b.pressed.connect(func(): sfx.play("click"); career_news_sel = idx; show_career_news())
+		list.add_child(b)
+	body.add_child(_career_featured_news(items[career_news_sel]))
+	root_box.add_child(_career_nav("noticias"))
+	if list.get_child_count() > 0:
+		(list.get_child(clampi(career_news_sel, 0, list.get_child_count() - 1)) as Control).grab_focus()
+
+func _career_history_card() -> PanelContainer:
+	var d = career.data
+	var facts: Dictionary = d.get("facts", {})
+	var p := _career_panel(CC_PANEL, CC_BORDER, 14, 0, 2)
+	p.custom_minimum_size = Vector2(360, 520)
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 12)
+	m.add_theme_constant_override("margin_right", 12)
+	m.add_theme_constant_override("margin_top", 10)
+	m.add_theme_constant_override("margin_bottom", 10)
+	p.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	m.add_child(v)
+	v.add_child(_career_label("HISTORIAL DE CARRERA", 12, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	v.add_child(_career_label(String(d.name).to_upper(), 22, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	v.add_child(_career_label(_career_status(), 10, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	v.add_child(_career_kv("MEJOR RANKING", "#" + str(_career_best_rank()), CC_GOLD))
+	v.add_child(_career_kv("AÑOS EN EL CIRCUITO", str(int(d.season))))
+	v.add_child(HSeparator.new())
+	v.add_child(_career_kv("PARTIDOS JUGADOS", str(int(d.won) + int(d.lost))))
+	v.add_child(_career_kv("VICTORIAS / DERROTAS", str(int(d.won)) + " - " + str(int(d.lost))))
+	v.add_child(_career_kv("TÍTULOS TOTALES", str(int(d.titles)), CC_GOLD))
+	v.add_child(_career_kv("FINALES DISPUTADAS", str(int(facts.get("finals", 0)))))
+	v.add_child(_career_kv("PREMIOS GANADOS", "$" + _career_money(_career_prize()), CC_GOLD2))
+	v.add_child(_career_kv("MEJOR RACHA", str(int(facts.get("best_streak", 0))) + " victorias"))
+	v.add_child(HSeparator.new())
+	v.add_child(_career_label("RECONOCIMIENTOS / LOGROS", 11, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	var achievements: Array = []
+	if int(d.titles) > 0:
+		achievements.append("PRIMER TÍTULO PROFESIONAL")
+	if _career_best_rank() <= 200:
+		achievements.append("TOP 200 ATP")
+	if _career_best_rank() <= 100:
+		achievements.append("TOP 100 ATP")
+	if int(facts.get("best_streak", 0)) >= 3:
+		achievements.append("RACHA DE " + str(int(facts.get("best_streak", 0))) + " VICTORIAS")
+	if int(d.season) > 1:
+		achievements.append("TEMPORADA " + str(int(d.season)) + " COMPLETADA")
+	if career.my_rank() <= 100:
+		achievements.append("CONVOCATORIA COPA DAVIS")
+	if achievements.is_empty():
+		achievements.append("EMPIEZA A GANAR PARTIDOS PARA DESBLOQUEAR LOGROS")
+	for a in achievements:
+		v.add_child(_career_label("✓  " + String(a), 10, CC_GREEN, HORIZONTAL_ALIGNMENT_LEFT, true, 330.0))
+	return p
+
+func _career_trophy_shelf() -> PanelContainer:
+	var d = career.data
+	var facts: Dictionary = d.get("facts", {})
+	var by_tier: Dictionary = facts.get("titles_by_tier", {})
+	var p := _career_panel(CC_PANEL, CC_BORDER, 14, 0, 2)
+	p.custom_minimum_size = Vector2(866, 520)
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 12)
+	m.add_theme_constant_override("margin_right", 12)
+	m.add_theme_constant_override("margin_top", 10)
+	m.add_theme_constant_override("margin_bottom", 10)
+	p.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	m.add_child(v)
+	v.add_child(_career_label("VITRINA DE TROFEOS", 16, CC_TEXT, HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(840, 410)
+	v.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	scroll.add_child(grid)
+	var won: Array = []
+	for e in facts.get("champs", []):
+		if String(e.get("champ", "")) == String(d.name):
+			won.append(e)
+	won.reverse()
+	var shown := 0
+	for e in won:
+		if shown >= 4:
+			break
+		grid.add_child(_career_trophy_card(String(e.get("n", "")), int(e.get("season", 1)), false))
+		shown += 1
+	var locks: Array = []
+	if int(by_tier.get("GS", 0)) == 0:
+		locks.append(["GRAND SLAM", "GANA UN GRAND SLAM"])
+	if int(by_tier.get("1000", 0)) == 0:
+		locks.append(["MASTERS 1000", "GANA UN MASTERS 1000"])
+	if int(by_tier.get("500", 0)) == 0:
+		locks.append(["ATP 500", "GANA UN ATP 500"])
+	locks.append(["COPA DAVIS", "REPRESENTA A TU PAÍS"])
+	for lk in locks:
+		if shown >= 4:
+			break
+		grid.add_child(_career_trophy_card(String(lk[0]), 0, true, String(lk[1])))
+		shown += 1
+	if shown == 0:
+		grid.add_child(_career_trophy_card("PRIMER TÍTULO", 0, true, "GANA TU PRIMER TORNEO"))
+	if won.size() > 4:
+		v.add_child(_career_label("Y " + str(won.size() - 4) + " TÍTULOS MÁS EN EL HISTORIAL", 9, CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+	v.add_child(HSeparator.new())
+	var summary := "GRAND SLAMS: " + str(int(by_tier.get("GS", 0))) + "  ·  MASTERS 1000: " + str(int(by_tier.get("1000", 0))) + "  ·  ATP 500: " + str(int(by_tier.get("500", 0))) + "  ·  ATP 250: " + str(int(by_tier.get("250", 0))) + "  ·  CHALLENGERS: " + str(int(by_tier.get("C", 0)))
+	v.add_child(_career_label(summary, 10, CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER, true, 840.0, true))
+	return p
+
+func show_trophies() -> void :
+	_clear()
+	_set_career_backdrop(true)
+	if career == null:
+		show_menu(null)
+		return
+	root_box.add_child(_career_topbar())
+	root_box.add_child(_career_label("HISTORIAL DE CARRERA · VITRINA DE TROFEOS", 28, CC_TEXT, HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+	var body := HBoxContainer.new()
+	body.custom_minimum_size = Vector2(1240, 520)
+	body.add_theme_constant_override("separation", 14)
+	root_box.add_child(body)
+	body.add_child(_career_history_card())
+	body.add_child(_career_trophy_shelf())
+	root_box.add_child(_career_nav("trofeos"))
+
+func show_training_select() -> void :
+	_clear()
+	_set_career_backdrop(true)
+	if career == null:
+		show_menu(null)
+		return
+	root_box.add_child(_career_topbar())
+	root_box.add_child(_career_label("SELECCIONA UN MINIJUEGO DE ENTRENAMIENTO", 27, CC_TEXT, HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+	root_box.add_child(_career_label("Mejora tus atributos antes del próximo torneo · Coste: -" + str(Career.TRAIN_COST) + "% Energía", 12, CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	var can_train := career.can_train()
+	if not can_train:
+		root_box.add_child(_career_label("No puedes entrenar ahora: energía insuficiente o torneo en curso.", 11, CC_RED, HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+	var row := HBoxContainer.new()
+	row.custom_minimum_size = Vector2(1240, 410)
+	row.add_theme_constant_override("separation", 12)
+	root_box.add_child(row)
+	var c1 := _career_action_card("DERRIBO DE LATAS", "SAQUE · Derriba las latas del cuadro de saque antes de que se agote el tiempo.", "train", CC_GOLD, func(): _start_training("cans"), can_train, "RECOMENDADO · FÁCIL", "10 SAQUES · +FORMA · +1 MEJORA", 410.0, 290.0, 1)
+	row.add_child(c1)
+	var c2 := _career_action_card("LA MÁQUINA LOCA", "DERECHA / REVÉS · Devuelve las bolas a las dianas marcadas. Precisión y colocación.", "ball", CC_CYAN, func(): _start_training("targets"), can_train, "PRECISIÓN · MEDIO", "10 SAQUES · +FORMA", 410.0, 290.0, 3)
+	row.add_child(c2)
+	row.add_child(_career_action_card("MURO DE REFLEJOS", "VOLEA / VELOCIDAD · Encadena voleas sin que la bola toque el suelo.", "medal", CC_MUTED, func(): pass, false, "PRÓXIMAMENTE", "EN DISEÑO", 410.0, 290.0, 0))
+	row.add_child(_career_action_card("CIRCUITO DE AGILIDAD", "VELOCIDAD / RESISTENCIA · Esprinta entre conos y completa el circuito.", "energy", CC_MUTED, func(): pass, false, "PRÓXIMAMENTE", "EN DISEÑO", 410.0, 290.0, 0))
+	root_box.add_child(_career_label("La recompensa se aplica al volver al vestuario. Si no terminas el minijuego, la semana no cuenta.", 10, CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	root_box.add_child(_career_nav("entrenar"))
+	if can_train:
+		c1.grab_focus()
+
+func _start_training(mode: String) -> void :
+	if career == null:
+		return
+	if not career.can_train():
+		show_hub("No puedes entrenar ahora: revisa la energía o termina el torneo.", false)
+		return
+	sfx.play("click")
+	training_from = "career"
+	training_mode = mode
+	play_training.emit()
 
 func _mk_row(cells: Array, widths: Array, cols: Array = [], bold: = false) -> HBoxContainer:
 	var h: = HBoxContainer.new()
@@ -613,27 +1699,21 @@ func _rank_table() -> VBoxContainer:
 
 func _stats_table() -> VBoxContainer:
 	var v: = VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 8)
 	var d = career.data
-	v.add_child(_sub("Puntos de mejora disponibles: " + str(d.free) + " (+2 por victoria, +1 por derrota)", 15, Color("#ffd23f")))
-	for s in [["pw", "Potencia", "Golpes más rápidos y duros"], ["sp", "Velocidad", "Corres más rápido"], ["pr", "Precisión", "Menos errores al apuntar"]]:
+	v.add_child(_career_label("PUNTOS DE MEJORA DISPONIBLES: " + str(int(d.free)) + "   (+2 por victoria, +1 por derrota)", 11, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	for s in [["pw", "POTENCIA", "Golpes más rápidos y duros"], ["sp", "VELOCIDAD", "Corres más rápido"], ["pr", "PRECISIÓN", "Menos errores al apuntar"]]:
 		var h: = HBoxContainer.new()
-		h.add_theme_constant_override("separation", 10)
-		var nm: = _sub(s[1], 16, Color.WHITE)
-		nm.custom_minimum_size = Vector2(110, 0)
+		h.add_theme_constant_override("separation", 8)
+		var nm: = _career_label(String(s[1]), 11, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true)
+		nm.custom_minimum_size = Vector2(96, 0)
 		h.add_child(nm)
-		var bar: = ProgressBar.new()
-		bar.min_value = 0
-		bar.max_value = 10
-		bar.value = d.stats[s[0]]
-		bar.custom_minimum_size = Vector2(400, 22)
-		bar.show_percentage = false
-		h.add_child(bar)
-		var val: = _sub(str(d.stats[s[0]]), 16, Color.WHITE)
-		val.custom_minimum_size = Vector2(30, 0)
+		h.add_child(_career_segments(float(d.stats[s[0]]), 10.0, CC_CYAN, 10, 280.0, 10.0))
+		var val: = _career_label(str(int(d.stats[s[0]])) + "/10", 10, CC_MUTED)
+		val.custom_minimum_size = Vector2(42, 0)
 		h.add_child(val)
 		var plus: = _btn("+")
-		plus.custom_minimum_size = Vector2(44, 36)
+		plus.custom_minimum_size = Vector2(40, 30)
 		plus.disabled = d.free <= 0 or d.stats[s[0]] >= 10
 		var key: String = s[0]
 		plus.pressed.connect( func():
@@ -642,14 +1722,13 @@ func _stats_table() -> VBoxContainer:
 				career.data.stats[key] += 1
 				career.data.free -= 1
 				career.save()
-			show_hub(""))
+			show_player())
 		h.add_child(plus)
-		var desc: = _sub(s[2], 12)
-		desc.custom_minimum_size = Vector2(260, 0)
+		var desc: = _career_label(String(s[2]), 10, CC_MUTED)
+		desc.custom_minimum_size = Vector2(230, 0)
 		h.add_child(desc)
 		v.add_child(h)
 	return v
-
 
 func show_over(win: bool, sets0: int, sets1: int, cpu_label: String, career_result: Dictionary, is_career: bool, mstats: Array = [], rally_max: int = 0) -> void :
 	_clear()
@@ -679,95 +1758,69 @@ func show_over(win: bool, sets0: int, sets1: int, cpu_label: String, career_resu
 
 
 # Calendario en tres paneles: semanas, ficha del torneo y su historial. Solo datos de la partida.
-func _chip(label: String, value: String, col: = Color.WHITE) -> VBoxContainer:
-	var v: = VBoxContainer.new()
-	v.add_theme_constant_override("separation", 0)
-	var a: = _sub(label, 11, Color("#8ea2d8"))
-	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var b: = _sub(value, 22, col)
-	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	v.add_child(a)
-	v.add_child(b)
-	return v
+func _career_location(def: Dictionary) -> String:
+	var city := String(def.get("city", ""))
+	var country := String(def.get("country", ""))
+	if city == "":
+		return "Circuito ATP"
+	return city + ((", " + country) if country != "" else "")
 
-func _energy_bar(pct: float, w: = 170) -> VBoxContainer:
-	var v: = VBoxContainer.new()
-	v.add_theme_constant_override("separation", 2)
-	var a: = _sub("ENERGÍA " + str(int(round(pct))) + "%", 11, Color("#8ea2d8"))
-	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var pb: = ProgressBar.new()
-	pb.min_value = 0
-	pb.max_value = 100
-	pb.value = pct
-	pb.show_percentage = false
-	pb.custom_minimum_size = Vector2(w, 16)
-	var fg: = StyleBoxFlat.new()
-	fg.bg_color = Color("#3ddc82") if pct >= 50.0 else (Color("#ffc14d") if pct >= 25.0 else Color("#ff6b6b"))
-	fg.set_corner_radius_all(6)
-	var bg: = StyleBoxFlat.new()
-	bg.bg_color = Color("#121b3a")
-	bg.set_corner_radius_all(6)
-	pb.add_theme_stylebox_override("fill", fg)
-	pb.add_theme_stylebox_override("background", bg)
-	v.add_child(a)
-	v.add_child(pb)
-	return v
-
-func _career_header() -> PanelContainer:
-	var d = career.data
-	var head: = _panel()
-	var hb: = HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 34)
-	head.add_child(hb)
-	hb.add_child(_chip("MODO CARRERA", String(d.name), Color("#ffd23f")))
-	hb.add_child(_chip("RANKING", "#" + str(career.my_rank()), Color.WHITE))
-	hb.add_child(_energy_bar(career.energy()))
-	hb.add_child(_chip("FORMA", str(int(round(career.form()))), Color("#9fe8b0")))
-	hb.add_child(_chip("SEMANA", str(int(d.week)) + " · Temp. " + str(int(d.season)), Color.WHITE))
-	hb.add_child(_chip("PUNTOS", str(int(d.pts)), Color("#ffd23f")))
-	hb.add_child(_chip("BALANCE", str(d.won) + "V-" + str(d.lost) + "D · " + str(d.titles) + " tít.", Color("#c9d6ff")))
-	return head
+func _career_prize_for(t: String) -> String:
+	var pts: int = int(Career.TIERS[t].pts)
+	return "$" + _career_money(pts * 1200)
 
 func show_calendar(sel: = -1) -> void :
 	_clear()
+	_set_career_backdrop(true)
+	if career == null:
+		show_menu(null)
+		return
 	var d = career.data
-	root_box.add_child(_career_header())
+	root_box.add_child(_career_topbar())
+	root_box.add_child(_career_label("CALENDARIO DE TORNEOS ATP / INFO DE TORNEO", 24, CC_TEXT, HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+	root_box.add_child(_career_label("SEMANA " + str(int(d.week)) + " / " + _career_month(int(d.week)) + " (TEMPORADA " + str(int(d.season)) + ")", 11, CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	if sel < 0:
 		sel = clampi(int(d.tIdx), 0, Career.CAL.size() - 1)
 	var cols: = HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 10)
+	cols.custom_minimum_size = Vector2(1240, 500)
+	cols.add_theme_constant_override("separation", 12)
 	root_box.add_child(cols)
-	var left: = _panel()
-	left.custom_minimum_size = Vector2(300, 440)
-	var lv: = VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 4)
-	left.add_child(lv)
-	lv.add_child(_sub("CALENDARIO · TEMPORADA " + str(int(d.season)), 14, Color("#ffd23f")))
-	var mid: = _panel()
-	mid.custom_minimum_size = Vector2(340, 440)
-	var right: = _panel()
-	right.custom_minimum_size = Vector2(260, 440)
+	var left := _career_panel(CC_PANEL, CC_BORDER, 14, 0, 2)
+	left.custom_minimum_size = Vector2(300, 500)
 	cols.add_child(left)
+	var lm := MarginContainer.new()
+	lm.add_theme_constant_override("margin_left", 10)
+	lm.add_theme_constant_override("margin_right", 10)
+	lm.add_theme_constant_override("margin_top", 9)
+	lm.add_theme_constant_override("margin_bottom", 9)
+	left.add_child(lm)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 4)
+	lm.add_child(lv)
+	lv.add_child(_career_label("CALENDARIO SEMANAL · " + _career_month(int(d.week)), 10, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	var mid := _career_panel(CC_PANEL, CC_BORDER, 14, 0, 2)
+	mid.custom_minimum_size = Vector2(430, 500)
+	var right := _career_panel(CC_PANEL, CC_BORDER, 14, 0, 2)
+	right.custom_minimum_size = Vector2(486, 500)
 	cols.add_child(mid)
 	cols.add_child(right)
 	var focus_btn: Button = null
 	for i in Career.CAL.size():
 		var def: Dictionary = Career.CAL[i]
 		var stt: Dictionary = career.tourn_status(i)
-		var lb: = _btn("Sem " + str(career.week_of(i)) + " · " + def.n + (" ●" if i == int(d.tIdx) else (" ✓" if stt.past else "")), i == sel)
-		lb.custom_minimum_size = Vector2(270, 34)
-		lb.add_theme_font_size_override("font_size", 14)
-		lb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var label: String = "SEM " + str(career.week_of(i)) + "  " + String(def.n)
+		var b := _btn(label, i == sel)
+		b.custom_minimum_size = Vector2(272, 34)
+		b.add_theme_font_size_override("font_size", 10)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var idx: int = i
-		lb.focus_entered.connect( func(): _fill_sheet(mid, right, idx))
-		lb.pressed.connect( func(): sfx.play("click");_fill_sheet(mid, right, idx))
-		lv.add_child(lb)
+		b.focus_entered.connect( func(): _fill_sheet(mid, right, idx))
+		b.pressed.connect( func(): sfx.play("click"); _fill_sheet(mid, right, idx))
+		lv.add_child(b)
 		if i == sel:
-			focus_btn = lb
+			focus_btn = b
 	_fill_sheet(mid, right, sel)
-	var back: = _btn("VOLVER")
-	back.pressed.connect( func(): sfx.play("click");show_hub(""))
-	root_box.add_child(_row([back]))
+	root_box.add_child(_career_nav("calendario"))
 	if focus_btn != null:
 		focus_btn.grab_focus()
 
@@ -786,39 +1839,176 @@ func _fill_sheet(mid: PanelContainer, right: PanelContainer, i: int) -> void :
 	var def: Dictionary = Career.CAL[i]
 	var T: Dictionary = Career.TIERS[def.t]
 	var stt: Dictionary = career.tourn_status(i)
+	var surf := String(def.s)
+	var accent := _career_surface_color(surf)
+	var mm := MarginContainer.new()
+	mm.add_theme_constant_override("margin_left", 12)
+	mm.add_theme_constant_override("margin_right", 12)
+	mm.add_theme_constant_override("margin_top", 10)
+	mm.add_theme_constant_override("margin_bottom", 10)
+	mid.add_child(mm)
 	var mv: = VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 6)
-	mid.add_child(mv)
-	var ban: = PanelContainer.new()
-	var bs: = StyleBoxFlat.new()
-	bs.bg_color = {"clay": Color("#b5502a"), "grass": Color("#2f8a3e"), "hard": Color("#2b5fa8")}[def.s]
-	bs.set_corner_radius_all(10)
-	bs.content_margin_left = 12
-	bs.content_margin_top = 10
-	bs.content_margin_bottom = 10
-	ban.add_theme_stylebox_override("panel", bs)
-	ban.add_child(_wrap(_sub(def.n, 24, Color.WHITE), 300))
+	mm.add_child(mv)
+	var ban := PanelContainer.new()
+	ban.custom_minimum_size = Vector2(406, 92)
+	ban.add_theme_stylebox_override("panel", _career_style(accent.darkened(0.42), accent, 10, 10, 2))
 	mv.add_child(ban)
-	mv.add_child(_wrap(_sub(T.n + " · Semana " + str(career.week_of(i)), 15, Color.WHITE), 310))
-	mv.add_child(_wrap(_sub("Superficie: " + ({"clay": "Arcilla", "grass": "Césped", "hard": "Pista dura"}[def.s]) + " · " + ("Día" if def.get("d", true) else "Noche"), 15, Color("#e8eefc")), 310))
-	mv.add_child(_wrap(_sub("Puntos al campeón: " + str(int(T.pts)), 15, Color("#e8eefc")), 310))
-	mv.add_child(_wrap(_sub("Cuadro: " + str(int(pow(2, T.rounds))) + " jugadores · " + str(int(T.rounds)) + " rondas", 15, Color("#e8eefc")), 310))
-	mv.add_child(_wrap(_sub("Coste de energía: " + str(career.tourn_cost(i)) + "%", 15, Color("#e8eefc")), 310))
-	var rk_lo: int = int(T.lo) + 1
-	mv.add_child(_wrap(_sub("Rivales del cuadro: puestos " + str(rk_lo) + " a " + str(int(T.hi) + 1) + " por nivel", 15, Color("#e8eefc")), 310))
-	mv.add_child(_wrap(_sub("Estado: " + String(stt.txt), 16, Color("#ffe27a") if stt.play else Color("#9fb3e8")), 310))
+	var bh := HBoxContainer.new()
+	bh.add_theme_constant_override("separation", 10)
+	ban.add_child(bh)
+	bh.add_child(_career_center(_career_icon("trophy", 48, CC_GOLD2, CC_CYAN)))
+	var bv := VBoxContainer.new()
+	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bv.add_theme_constant_override("separation", 1)
+	bv.add_child(_career_label(String(def.n).to_upper(), 19, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, true, 330.0, true))
+	bv.add_child(_career_label(String(T.n).to_upper() + " · " + _career_location(def), 10, Color(1, 1, 1, 0.82), HORIZONTAL_ALIGNMENT_LEFT, true, 330.0))
+	bh.add_child(bv)
+	mv.add_child(_career_label("SUPERFICIE: " + _career_surface_name(surf), 11, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	mv.add_child(_career_kv("PUNTOS AL CAMPEÓN", str(int(T.pts)) + " PTS", CC_GOLD))
+	mv.add_child(_career_kv("PREMIO", _career_prize_for(String(def.t)), CC_GOLD2))
+	mv.add_child(_career_kv("CUADRO", str(int(pow(2, T.rounds))) + " JUGADORES", CC_TEXT))
+	mv.add_child(_career_kv("REQUISITO RANKING", "TOP " + str(int(T.hi) + 1) + " O CLASIFICATORIA", CC_TEXT))
+	mv.add_child(_career_kv("COSTE DE ENERGÍA", str(career.tourn_cost(i)) + "%", CC_TEXT))
+	mv.add_child(_career_kv("TU ESTADO", String(stt.txt), CC_GOLD if stt.play else CC_MUTED))
+	mv.add_child(HSeparator.new())
 	if i == int(d.tIdx) and (stt.play or d.tour != null):
+		var brow := HBoxContainer.new()
+		brow.alignment = BoxContainer.ALIGNMENT_CENTER
+		brow.add_theme_constant_override("separation", 8)
 		var pb: = _btn("CONTINUAR TORNEO" if d.tour else "INSCRIBIRSE", false, true)
-		pb.pressed.connect( func(): sfx.play("click");play_career_match.emit())
-		mv.add_child(_row([pb]))
+		pb.custom_minimum_size = Vector2(220, 40)
+		pb.pressed.connect( func(): sfx.play("click"); play_career_match.emit())
+		brow.add_child(pb)
+		if d.tour != null:
+			var bb: = _btn("VER CUADRO")
+			bb.custom_minimum_size = Vector2(150, 40)
+			bb.pressed.connect(func(): sfx.play("click"); show_career_bracket())
+			brow.add_child(bb)
+		mv.add_child(brow)
+	var vb: = _btn("VER VITRINA DE TROFEOS")
+	vb.custom_minimum_size = Vector2(300, 32)
+	vb.add_theme_font_size_override("font_size", 10)
+	vb.pressed.connect(func(): sfx.play("click"); show_trophies())
+	mv.add_child(_career_center(vb))
+	var rm := MarginContainer.new()
+	rm.add_theme_constant_override("margin_left", 12)
+	rm.add_theme_constant_override("margin_right", 12)
+	rm.add_theme_constant_override("margin_top", 10)
+	rm.add_theme_constant_override("margin_bottom", 10)
+	right.add_child(rm)
 	var rv: = VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 6)
-	right.add_child(rv)
-	rv.add_child(_wrap(_sub("HISTORIAL DE ESTE TORNEO", 14, Color("#ffd23f")), 240))
-	var hist: = career.tourn_history(def.n)
+	rv.add_theme_constant_override("separation", 5)
+	rm.add_child(rv)
+	var rh := HBoxContainer.new()
+	rh.add_theme_constant_override("separation", 6)
+	rh.add_child(_career_icon("medal", 20, CC_GOLD))
+	rh.add_child(_career_label("HISTORIAL Y ÚLTIMOS CAMPEONES", 10, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	rv.add_child(rh)
+	rv.add_child(_career_label(String(def.n), 16, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	var hist: = career.tourn_history(String(def.n))
 	if hist.is_empty():
-		rv.add_child(_wrap(_sub("Aún no se ha jugado en esta carrera. Aquí aparecerán el campeón y tu resultado de cada temporada.", 14), 240))
+		rv.add_child(_career_label("Aún no se ha jugado este torneo en tu carrera. Aquí aparecerán el campeón y tu resultado de cada temporada.", 10, CC_MUTED, HORIZONTAL_ALIGNMENT_LEFT, true, 440.0))
 	else:
-		for e in hist:
-			rv.add_child(_wrap(_sub("Temp. " + str(int(e.season)) + ": campeón " + String(e.champ), 14, Color("#e8eefc")), 240))
-			rv.add_child(_wrap(_sub("   Tu resultado: " + String(e.get("res", "—")), 13), 240))
+		for e in hist.slice(0, mini(6, hist.size())):
+			var row := _career_panel(CC_PANEL2, CC_BORDER, 8, 7, 1)
+			row.custom_minimum_size = Vector2(440, 0)
+			var rvv := VBoxContainer.new()
+			rvv.add_theme_constant_override("separation", 1)
+			row.add_child(rvv)
+			rvv.add_child(_career_label("TEMPORADA " + str(int(e.get("season", 1))) + " · " + String(e.get("res", "")), 9, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+			rvv.add_child(_career_label("Campeón: " + String(e.get("champ", "—")), 10, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+			rv.add_child(row)
+	var mine: Array = []
+	for h in d.get("hist", []):
+		if String(h.get("n", "")) == String(def.n):
+			mine.append(h)
+	if not mine.is_empty():
+		rv.add_child(HSeparator.new())
+		rv.add_child(_career_label("TU HISTORIAL EN ESTE TORNEO", 10, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+		for h in mine:
+			rv.add_child(_career_label(String(h.get("res", "")) + " · +" + str(int(h.get("pts", 0))) + " pts", 10, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, true, 440.0))
+
+func show_career_bracket() -> void :
+	_clear()
+	if career == null:
+		show_menu(null)
+		return
+	if career.data.get("tour", null) == null:
+		show_calendar()
+		return
+	_set_career_backdrop(true)
+	root_box.add_child(_career_topbar())
+	var d = career.data
+	var t: Dictionary = d.tour
+	var def: Dictionary = Career.CAL[int(t.idx)]
+	var T: Dictionary = Career.TIERS[def.t]
+	root_box.add_child(_career_label("CUADRO · " + String(def.n).to_upper(), 24, CC_TEXT, HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+	root_box.add_child(_career_label(String(T.n).to_upper() + " · " + _career_location(def) + " · " + _career_surface_name(String(def.s)), 11, CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	var body := HBoxContainer.new()
+	body.custom_minimum_size = Vector2(1240, 500)
+	body.add_theme_constant_override("separation", 12)
+	root_box.add_child(body)
+	var rounds_row := HBoxContainer.new()
+	rounds_row.custom_minimum_size = Vector2(870, 500)
+	rounds_row.add_theme_constant_override("separation", 10)
+	body.add_child(rounds_row)
+	var round_now: int = int(t.get("round", 0))
+	var opps: Array = t.get("opps", [])
+	for i in int(T.rounds):
+		var card := _career_panel(CC_PANEL, CC_BORDER, 12, 0, 2)
+		card.custom_minimum_size = Vector2(205, 220)
+		card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var cm := MarginContainer.new()
+		cm.add_theme_constant_override("margin_left", 10)
+		cm.add_theme_constant_override("margin_right", 10)
+		cm.add_theme_constant_override("margin_top", 10)
+		cm.add_theme_constant_override("margin_bottom", 10)
+		card.add_child(cm)
+		var cv := VBoxContainer.new()
+		cv.alignment = BoxContainer.ALIGNMENT_CENTER
+		cv.add_theme_constant_override("separation", 5)
+		cm.add_child(cv)
+		var won: bool = i < round_now
+		var live: bool = i == round_now
+		var icon_kind := "trophy" if won else ("ball" if live else "lock")
+		var ic := _career_icon(icon_kind, 52, CC_GOLD if won else (CC_CYAN if live else CC_MUTED), CC_CYAN)
+		if not won and not live:
+			ic.dim = true
+		cv.add_child(_career_center(ic))
+		cv.add_child(_career_label(career.round_name(T, i).to_upper(), 10, CC_GOLD if live else CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+		var opp_name: String = String(opps[i]) if i < opps.size() else "—"
+		cv.add_child(_career_label(opp_name, 11, CC_TEXT if (won or live) else CC_MUTED, HORIZONTAL_ALIGNMENT_CENTER, true, 180.0, true))
+		var status := "GANADO" if won else ("EN JUEGO" if live else "PENDIENTE")
+		cv.add_child(_career_label(status, 9, CC_GREEN if won else (CC_GOLD if live else CC_MUTED), HORIZONTAL_ALIGNMENT_CENTER, false, -1.0, true))
+		rounds_row.add_child(card)
+	var field := _career_panel(CC_PANEL, CC_BORDER, 12, 0, 2)
+	field.custom_minimum_size = Vector2(350, 500)
+	body.add_child(field)
+	var fm := MarginContainer.new()
+	fm.add_theme_constant_override("margin_left", 12)
+	fm.add_theme_constant_override("margin_right", 12)
+	fm.add_theme_constant_override("margin_top", 10)
+	fm.add_theme_constant_override("margin_bottom", 10)
+	field.add_child(fm)
+	var fv := VBoxContainer.new()
+	fv.add_theme_constant_override("separation", 2)
+	fm.add_child(fv)
+	fv.add_child(_career_label("JUGADORES DEL CUADRO", 10, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	fv.add_child(_career_label("TÚ", 11, CC_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, true))
+	for nm in t.get("field", []):
+		fv.add_child(_career_label(String(nm), 9, CC_TEXT, HORIZONTAL_ALIGNMENT_LEFT, true, 320.0))
+	var btns := HBoxContainer.new()
+	btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	btns.add_theme_constant_override("separation", 10)
+	if not bool(t.get("done", false)) and not bool(t.get("eliminated", false)):
+		var pb := _btn("JUGAR PARTIDO", false, true)
+		pb.custom_minimum_size = Vector2(240, 40)
+		pb.pressed.connect(func(): sfx.play("click"); play_career_match.emit())
+		btns.add_child(pb)
+	var back := _btn("VOLVER AL CALENDARIO")
+	back.custom_minimum_size = Vector2(240, 40)
+	back.pressed.connect(func(): sfx.play("click"); show_calendar())
+	btns.add_child(back)
+	root_box.add_child(btns)
+	root_box.add_child(_career_nav("calendario"))
