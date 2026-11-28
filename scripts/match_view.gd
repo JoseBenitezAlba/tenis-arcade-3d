@@ -18,7 +18,6 @@ var sim: TennisSim
 var court: Node3D
 var crowd: CrowdFX
 var rigs: = []
-var char_rim: DirectionalLight3D
 var fx_rng := RandomNumberGenerator.new()
 var hit_fx: Array = []
 var spark_fx: Array = []
@@ -70,12 +69,6 @@ func _make_ring_tex() -> ImageTexture:
 			var a: = clampf(1.0 - absf(r - 0.75) / 0.24, 0.0, 1.0)
 			img.set_pixel(x, y, Color(1, 1, 1, a))
 	return ImageTexture.create_from_image(img)
-
-func _char_layers(n: Node) -> void :
-	if n is VisualInstance3D:
-		n.layers = 3
-	for c in n.get_children():
-		_char_layers(c)
 
 func _build_hit_fx() -> void :
 	var glow: = TexGen.glow_texture()
@@ -375,18 +368,9 @@ func _ready() -> void :
 
 	var cpu_look_meta = get_meta("cpu_look", 2)
 	var cpu_look_i: int = cpu_look_meta if typeof(cpu_look_meta) == TYPE_INT else 2
-	var use_real: bool = PlayerFig.force_real or DisplayServer.get_name() != "headless"
-	rigs = [PlayerFig.new(0, true, use_real), PlayerFig.new(cpu_look_i, false, use_real)]
+	rigs = [PlayerFig.new(0, true), PlayerFig.new(cpu_look_i, false)]
 	for r in rigs:
 		add_child(r)
-		_char_layers(r)
-	char_rim = DirectionalLight3D.new()
-	char_rim.light_color = Color("#9fd4ff")
-	char_rim.light_energy = 0.1
-	char_rim.shadow_enabled = false
-	char_rim.light_cull_mask = 2
-	char_rim.rotation_degrees = Vector3(-18, 200, 0)
-	add_child(char_rim)
 	_build_hit_fx()
 
 
