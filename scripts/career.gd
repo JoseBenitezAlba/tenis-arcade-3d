@@ -6,7 +6,7 @@ const SAVE_PATH: = "user://career.save"
 
 const SAVE_TMP: = "user://career.save.tmp"
 const SAVE_BAK: = "user://career.save.bak"
-const SAVE_VERSION: = 1
+const SAVE_VERSION: = 2
 const RNAMES: = ["Octavos", "Cuartos", "Semifinal", "Final"]
 
 
@@ -44,6 +44,13 @@ const CAL: = [
 	{"n": "Finales del Circuito", "t": "F", "s": "hard", "d": false}, 
 ]
 
+# Semana del año en que empieza cada torneo (52 semanas por temporada).
+const WEEKS: = [3, 8, 13, 19, 24, 29, 34, 39, 44, 50]
+# Valores provisionales de balance, pendientes de probar jugando.
+const ENERGY_COST: = {"C": 15, "250": 20, "500": 25, "1000": 30, "GS": 35, "F": 30}
+const TRAIN_COST: = 20
+const FORM_START: = 50.0
+
 var data: = {}
 
 static func randn() -> float:
@@ -61,10 +68,11 @@ static func _load_from(path: String) -> Career:
 	var txt: = f.get_as_text()
 	f.close()
 	var parsed = JSON.parse_string(txt)
-	if typeof(parsed) != TYPE_DICTIONARY or parsed.get("v", 0) != SAVE_VERSION:
+	if typeof(parsed) != TYPE_DICTIONARY or int(parsed.get("v", 0)) not in [1, 2]:
 		return null
 	var c: = Career.new()
 	c.data = parsed
+	c.migrate_v2()
 	return c
 
 static func load_saved() -> Career:
@@ -105,10 +113,11 @@ func new_career(pname: String) -> void :
 	for p in POOL0:
 		pool.append({"n": p[0], "r": p[1], "pts": p[2], "sty": int(p[3]) if p.size() > 3 else hash(p[0]) % 3})
 	data = {
-		"v": 1, "name": pname, "stats": {"pw": 3, "sp": 3, "pr": 3}, "free": 3, 
+		"v": 2, "name": pname, "stats": {"pw": 3, "sp": 3, "pr": 3}, "free": 3, 
 		"season": 1, "tIdx": 0, "pts": 0, "pool": pool, "tour": null, 
 		"hist": [], "won": 0, "lost": 0, "titles": 0, 
 	}
+	migrate_v2()
 	save()
 
 func save() -> void :
@@ -120,7 +129,8 @@ func save() -> void :
 		return
 	f.store_string(JSON.stringify(data))
 	f.close()
-	if FileAccess.file_exists(SAVE_PATH):
+	# La copia .bak solo se renueva si el guardado actual es legible: así un archivo roto no la pisa.
+	if FileAccess.file_exists(SAVE_PATH) and _load_from(SAVE_PATH) != null:
 		DirAccess.copy_absolute(SAVE_PATH, SAVE_BAK)
 	DirAccess.rename_absolute(SAVE_TMP, SAVE_PATH)
 
@@ -267,7 +277,10 @@ func player_from_stats() -> Dictionary:
 	var sp: float = float(st.get("sp", 3))
 	var pw: float = float(st.get("pw", 3))
 	var pr: float = float(st.get("pr", 3))
-	return {"speed": 5.8 + 0.28 * sp, "T": 1.08 - 0.02 * pw, "err": 1.5 - 0.1 * pr}
+	# Forma (±6 %) y energía baja (hasta -15 %) ajustan al jugador, con límites suaves.
+	var fm: float = 1.0 + (form() - 50.0) / 50.0 * 0.06 if data.has("form") else 1.0
+	var en: float = (0.85 + 0.15 * clampf(energy() / 50.0, 0.0, 1.0)) if data.has("energy") else 1.0
+	return {"speed": (5.8 + 0.28 * sp) * fm * en, "T": (1.08 - 0.02 * pw) / (fm * en), "err": (1.5 - 0.1 * pr) / (fm * en)}
 
 func finish_tournament(wins: int) -> String:
 	var def: Dictionary = CAL[data.tour.idx]
@@ -280,6 +293,10 @@ func finish_tournament(wins: int) -> String:
 	var res: = "¡Campeón!" if champ else ("Finalista" if wins == n - 1 else "Eliminado en " + round_name(T, wins))
 	if champ:
 		data.titles += 1
+		var tb: Dictionary = data.facts.titles_by_tier
+		tb[def.t] = int(tb.get(def.t, 0)) + 1
+	if wins >= n - 1:
+		data.facts.finals = int(data.facts.finals) + 1
 	var others: = []
 	for p in data.pool:
 		if data.tour.field.has(p.n):
@@ -297,9 +314,13 @@ func finish_tournament(wins: int) -> String:
 		o.p.pts += int(round(T.pts * f))
 		k += 1
 	data.hist.append({"n": def.n, "t": def.t, "res": res, "pts": pts})
+	var champ_name: String = data.name if champ else (String(others[0].p.n) if others.size() > 0 else "")
+	data.facts.champs.append({"season": int(data.season), "n": def.n, "t": def.t, "champ": champ_name, "res": res, "pts": pts})
+	data.week = week_of(int(data.tour.idx)) + 1
 	data.tIdx += 1
 	data.tour = null
 	var r1: = my_rank()
+	data.facts.best_rank = mini(int(data.facts.best_rank), r1)
 	save()
 	return def.n + ": " + res + " · +" + str(pts) + " pts" + (" · ranking #" + str(rank0) + " -> #" + str(r1) if r1 != rank0 else " · ranking #" + str(r1))
 
@@ -309,6 +330,7 @@ func on_career_end(win: bool) -> Dictionary:
 	var gain: int
 	var msg: = ""
 	var ok: = false
+	_record_match(win)
 	if win:
 		data.won += 1
 		gain = 2
@@ -333,6 +355,8 @@ func on_career_end(win: bool) -> Dictionary:
 
 func end_season() -> void :
 	data.season += 1
+	data.week = week_of(0)
+	data.energy = 100.0
 	data.tIdx = 0
 	data.tour = null
 	data.pts = int(round(data.pts * 0.5))
@@ -344,3 +368,121 @@ func end_season() -> void :
 static func stars(r: float) -> String:
 	var n: int = clamp(int(round((r - 0.5) * 10.0)), 1, 5)
 	return "*".repeat(n) + "-".repeat(5 - n)
+
+
+# --- v2: semanas, energía, forma y hechos de carrera ---
+
+func migrate_v2() -> void :
+	# Una carrera v1 conserva todo; lo nuevo empieza con valores neutros, sin histórico inventado.
+	if int(data.get("v", 1)) >= 2 and data.has("facts"):
+		return
+	data["v"] = 2
+	var ti: int = clampi(int(data.get("tIdx", 0)), 0, WEEKS.size() - 1)
+	if not data.has("week"):
+		data["week"] = WEEKS[ti] if int(data.get("tIdx", 0)) < WEEKS.size() else 52
+	if not data.has("energy"):
+		data["energy"] = 100.0
+	if not data.has("form"):
+		data["form"] = FORM_START
+	if not data.has("facts"):
+		data["facts"] = {
+			"champs": [], "finals": 0, "best_rank": my_rank(), "streak": 0, "best_streak": 0, 
+			"titles_by_tier": {}, "skipped": 0, "since_season": int(data.get("season", 1)), 
+		}
+
+func week_of(idx: int) -> int:
+	return WEEKS[idx] if idx >= 0 and idx < WEEKS.size() else 52
+
+func tourn_week() -> int:
+	return week_of(int(data.tIdx))
+
+func tourn_cost(idx: int) -> int:
+	return int(ENERGY_COST[CAL[idx].t])
+
+func energy() -> float:
+	return float(data.energy)
+
+func form() -> float:
+	return float(data.form)
+
+# true si esta semana es la del siguiente torneo (o estás dentro de uno)
+func at_tournament() -> bool:
+	if int(data.tIdx) >= CAL.size():
+		return false
+	return data.tour != null or int(data.week) >= tourn_week()
+
+func can_enter() -> bool:
+	return int(data.tIdx) < CAL.size() and data.tour == null and int(data.week) >= tourn_week() and energy() >= tourn_cost(int(data.tIdx))
+
+func can_train() -> bool:
+	return energy() >= TRAIN_COST and data.tour == null
+
+func _next_week() -> void :
+	data.week = int(data.week) + 1
+
+# Descansar una semana: energía al 100 %, la forma baja un poco. No toca nivel ni stats.
+# Si era la semana del torneo, no te inscribes y se anota.
+func rest_week() -> String:
+	data.energy = 100.0
+	data.form = maxf(0.0, form() - 6.0)
+	var msg: = "Descansas una semana: energía al 100 %. La forma baja un poco."
+	msg += _skip_if_due()
+	_next_week()
+	save()
+	return msg
+
+# Entrenar una semana (tras el minijuego): gasta energía, sube forma.
+func train_week(good: bool) -> void :
+	data.energy = maxf(0.0, energy() - TRAIN_COST)
+	data.form = minf(100.0, form() + (10.0 if good else 5.0))
+	_skip_if_due()
+	_next_week()
+	save()
+
+func _skip_if_due() -> String:
+	if int(data.tIdx) < CAL.size() and data.tour == null and int(data.week) >= tourn_week():
+		var def: Dictionary = CAL[data.tIdx]
+		data.facts.skipped = int(data.facts.skipped) + 1
+		data.hist.append({"n": def.n, "t": def.t, "res": "No inscrito", "pts": 0})
+		data.tIdx += 1
+		return " No te inscribes en " + def.n + "."
+	return ""
+
+func pay_tournament() -> void :
+	data.energy = maxf(0.0, energy() - tourn_cost(int(data.tIdx)))
+	save()
+
+func _record_match(win: bool) -> void :
+	var f: Dictionary = data.facts
+	if win:
+		f.streak = int(f.streak) + 1
+		f.best_streak = maxi(int(f.best_streak), int(f.streak))
+		data.form = minf(100.0, form() + 5.0)
+	else:
+		f.streak = 0
+		data.form = maxf(0.0, form() - 4.0)
+
+# Estado de un torneo del calendario para la ficha: texto y si se puede jugar ahora.
+func tourn_status(i: int) -> Dictionary:
+	if i < int(data.tIdx):
+		var h = data.hist[i] if i < data.hist.size() else null
+		return {"txt": (String(h.res) + (" · +" + str(int(h.pts)) + " pts" if int(h.pts) > 0 else "")) if h != null else "Jugado", "play": false, "past": true}
+	if i == int(data.tIdx):
+		if data.tour != null:
+			return {"txt": "En juego", "play": true, "past": false}
+		if int(data.week) >= week_of(i):
+			if energy() >= tourn_cost(i):
+				return {"txt": "Esta semana: puedes inscribirte", "play": true, "past": false}
+			return {"txt": "Esta semana, pero te falta energía (necesitas " + str(tourn_cost(i)) + "%)", "play": false, "past": false}
+		var fw: int = week_of(i) - int(data.week)
+		return {"txt": "Falta 1 semana" if fw == 1 else "Faltan " + str(fw) + " semanas", "play": false, "past": false}
+	return {"txt": "Pendiente", "play": false, "past": false}
+
+# Campeones y resultados propios de un torneo en temporadas anteriores (solo partidas reales).
+func tourn_history(tname: String) -> Array:
+	var out: = []
+	for e in data.facts.champs:
+		if e.n == tname:
+			out.append(e)
+	out.reverse()
+	return out
