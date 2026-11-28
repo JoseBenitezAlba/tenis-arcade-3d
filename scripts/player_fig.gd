@@ -38,39 +38,51 @@ static func _mat(color: Color) -> StandardMaterial3D:
 	var m: = StandardMaterial3D.new()
 	m.albedo_color = color
 	m.roughness = 0.8
+	# Estética arcade estilizada: difusión en bandas suaves y contorno frío.
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.rim_enabled = true
+	m.rim = 0.14
+	m.rim_tint = 0.42
 	return m
 
 static func _mat_kind(color: Color, kind: String) -> StandardMaterial3D:
 	var m: = StandardMaterial3D.new()
 	m.albedo_color = color
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	match kind:
 		"face":
 			m.roughness = 0.55
 			m.rim_enabled = true
-			m.rim = 0.18
-			m.rim_tint = 0.3
+			m.rim = 0.24
+			m.rim_tint = 0.35
 			m.disable_receive_shadows = true
 		"skin":
 			m.roughness = 0.55
 			m.rim_enabled = true
-			m.rim = 0.16
-			m.rim_tint = 0.3
+			m.rim = 0.22
+			m.rim_tint = 0.35
 		"shirt":
 			m.roughness = 0.92
 			m.rim_enabled = true
-			m.rim = 0.22
-			m.rim_tint = 0.5
+			m.rim = 0.34
+			m.rim_tint = 0.55
 		"pants":
 			m.roughness = 0.85
 			m.rim_enabled = true
-			m.rim = 0.2
-			m.rim_tint = 0.45
+			m.rim = 0.30
+			m.rim_tint = 0.50
 		"belt":
 			m.roughness = 0.7
 			m.albedo_color = color.darkened(0.45)
+			m.rim_enabled = true
+			m.rim = 0.18
+			m.rim_tint = 0.35
 		"hair":
 			m.roughness = 0.42
 			m.metallic_specular = 0.75
+			m.rim_enabled = true
+			m.rim = 0.26
+			m.rim_tint = 0.55
 	return m
 
 static func _bone_name(skel: Skeleton3D, name: String) -> String:

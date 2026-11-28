@@ -75,14 +75,6 @@ func _ready() -> void :
 		perf_label.add_theme_color_override("font_color", Color(0.85, 0.95, 0.85, 0.95))
 		perf_panel.add_child(perf_label)
 		add_child(perf_panel)
-	var ver: = Label.new()
-	ver.text = GameMenus.VERSION
-	ver.position = Vector2(1060, 8)
-	ver.size = Vector2(210, 20)
-	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ver.add_theme_font_size_override("font_size", 12)
-	ver.add_theme_color_override("font_color", Color(0.72, 0.8, 0.95, 0.6))
-	add_child(ver)
 	ui_bold = FontVariation.new()
 	ui_bold.variation_embolden = 0.55
 
@@ -492,7 +484,7 @@ func use_touch_layout() -> void:
 	hint.size.x = 840
 	hint.add_theme_font_size_override("font_size", 20)
 
-func show_timing(txt: String) -> void:
+func show_timing(txt: String, col: Color = Color("#ffce98"), dur: float = 0.85) -> void:
 	if timing_panel == null:
 		timing_panel = PanelContainer.new()
 		timing_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -516,11 +508,12 @@ func show_timing(txt: String) -> void:
 		timing_panel.add_child(timing_label)
 		add_child(timing_panel)
 	timing_label.text = txt
+	timing_label.add_theme_color_override("font_color", col)
 	timing_panel.reset_size()
 	timing_panel.position = Vector2(640.0 - timing_panel.get_combined_minimum_size().x * 0.5, 135)
 	timing_panel.visible = true
 	timing_panel.modulate.a = 1.0
-	timing_t = 0.85
+	timing_t = dur
 
 func popup_side(txt: String, color: Color) -> void :
 	if callout != null and callout.visible:

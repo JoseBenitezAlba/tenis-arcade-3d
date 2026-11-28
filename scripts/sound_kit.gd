@@ -204,24 +204,44 @@ func _ole(dur: float = 0.75) -> AudioStreamWAV:
 
 
 func _claps(dur: float) -> AudioStreamWAV:
+	# Aplausos sintéticos con ataques cortos y cola filtrada. Antes era ruido
+	# blanco a plena amplitud: sonaba a turbina y saturaba el bus al sumarse
+	# con la ovación y la multitud. Ahora se normaliza y se limita.
 	var n: = int(RATE * dur)
 	var data: = PackedByteArray()
 	data.resize(n * 2)
 	var bursts: Array = []
 	var t: = 0.0
-	while t < dur - 0.05:
+	while t < dur - 0.06:
 		bursts.append(t)
-		t += rng.randf_range(0.03, 0.09)
+		t += rng.randf_range(0.045, 0.11)
+	var bed: float = 0.0
+	var hp: float = 0.0
+	var peak: float = 0.001
 	for i in n:
 		var tt: = float(i) / RATE
-		var v: = (rng.randf() * 2.0 - 1.0) * 0.06 * minf(1.0, tt / 0.3)
+		var raw: float = rng.randf() * 2.0 - 1.0
+		# Cama de grada: ruido muy filtrado y suave, sin el siseo constante.
+		bed = bed * 0.965 + raw * 0.035
+		var v: float = bed * 0.16 * (0.85 + 0.15 * sin(TAU * 0.37 * tt))
 		for b in bursts:
 			var d: float = tt - b
-			if d >= 0.0 and d < 0.035:
-				v += (rng.randf() * 2.0 - 1.0) * 0.5 * pow(1.0 - d / 0.035, 2.0)
-		var g: float = 1.0 - pow(minf(1.0, tt / dur), 3.0) * 0.7
-		var sm: int = clamp(int(v * g * 30000), -32768, 32767)
+			if d >= 0.0 and d < 0.03:
+				var env: float = pow(1.0 - d / 0.03, 3.0)
+				# Ataque de palma: ruido filtrado + cuerpo resonante corto.
+				hp = raw - hp * 0.55
+				v += hp * 0.65 * env
+				v += sin(TAU * (780.0 + 240.0 * d) * d) * 0.10 * env
+		var edge: float = minf(1.0, tt / 0.08) * (1.0 - pow(minf(1.0, tt / dur), 4.0) * 0.55)
+		var sm: int = clamp(int(v * edge * 30000), -32768, 32767)
 		data.encode_s16(i * 2, sm)
+		peak = maxf(peak, absf(float(sm)) / 32768.0)
+	# Normaliza a un pico controlado: el limitador del bus solo actúa de red.
+	if peak > 0.001:
+		var scale: float = 0.52 / peak
+		for i in n:
+			var cur: int = data.decode_s16(i * 2)
+			data.encode_s16(i * 2, clamp(int(float(cur) * scale), -32768, 32767))
 	var st: = AudioStreamWAV.new()
 	st.format = AudioStreamWAV.FORMAT_16_BITS
 	st.mix_rate = RATE
@@ -316,6 +336,8 @@ func play(name: String, vol: float = 1.0, pitch: float = 1.0) -> void :
 	p.pitch_scale = pitch
 	if name.begins_with("hit") or name.begins_with("bounce"):
 		p.pitch_scale *= rng.randf_range(0.96, 1.04)
+	elif name.begins_with("step"):
+		p.pitch_scale *= rng.randf_range(0.90, 1.10)
 	p.finished.connect(p.queue_free)
 	add_child(p)
 	p.play()

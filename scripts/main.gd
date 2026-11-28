@@ -54,8 +54,10 @@ func _ready() -> void :
 
 func _register_inputs() -> void :
 	var defs: = {
-		"move_left": [{"k": KEY_A}, {"k": KEY_LEFT}, {"ja": 0, "av": -1.0}], 
-		"move_right": [{"k": KEY_D}, {"k": KEY_RIGHT}, {"ja": 0, "av": 1.0}], 
+		# La cámara mira desde -Z: la derecha de pantalla es -X mundo. Teclado,
+		# mando (pad_inv_x) y joystick táctil comparten la misma convención.
+		"move_left": [{"k": KEY_D}, {"k": KEY_RIGHT}, {"ja": 0, "av": -1.0}],
+		"move_right": [{"k": KEY_A}, {"k": KEY_LEFT}, {"ja": 0, "av": 1.0}],
 		"move_up": [{"k": KEY_W}, {"k": KEY_UP}, {"ja": 1, "av": -1.0}], 
 		"move_down": [{"k": KEY_S}, {"k": KEY_DOWN}, {"ja": 1, "av": 1.0}], 
 		"hit": [{"k": KEY_SPACE}, {"k": KEY_J}, {"jb": JOY_BUTTON_A}], 
