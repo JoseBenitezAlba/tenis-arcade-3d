@@ -212,6 +212,10 @@ func _on_quick_match(surface: String, diff: int, sets: int, tod: int, style: int
 
 func _on_career_match() -> void :
 	if career.data.tour == null:
+		if not career.can_enter():
+			menus.show_hub("Todavía no puedes inscribirte: revisa la semana y la energía.", false)
+			return
+		career.pay_tournament()
 		career.start_tournament()
 	var def: Dictionary = Career.CAL[career.data.tour.idx]
 	var opp: Dictionary = career.current_opp()
@@ -224,7 +228,7 @@ func _on_career_match() -> void :
 	var sets_to_win: = 2 if (def.t == "GS" and career.data.tour.round >= 2) else 1
 	_start_match({
 		"surface": def.s, 
-		"AIP": Career.params_for(opp.r, int(opp.get("sty", 1)), Career.pers_of(opp.n), career.data.tour.round, def.rounds, orank),
+		"AIP": Career.params_for(opp.r, int(opp.get("sty", 1)), Career.pers_of(opp.n), career.data.tour.round, int(Career.TIERS[def.t].rounds), orank),
 		"PS": career.player_from_stats(), 
 		"demo": false, 
 		"career": true, 
@@ -384,7 +388,9 @@ func _on_training() -> void :
 func _on_training_quit() -> void :
 	var sc: = 0
 	var tot: = 0
+	var finished: = false
 	if training_view:
+		finished = training_view.phase == 3
 		sc = training_view.score
 		tot = training_view.total_cans
 		training_view.queue_free()
@@ -396,12 +402,16 @@ func _on_training_quit() -> void :
 		menus.show_games(msg)
 		return
 	if career != null:
-		var _was_done: bool = career.training_done()
-		career.mark_training_done()
-		if not _was_done and sc >= maxi(3, tot - 1):
-			career.data.free += 1
-			career.save()
-			msg += " ¡Ganas +1 punto de mejora!"
+		if not finished:
+			msg += " Entrenamiento sin terminar: no cuenta como semana."
+		else:
+			var good: bool = sc >= maxi(3, tot - 1)
+			career.train_week(good)
+			msg += " Semana de entrenamiento: -" + str(Career.TRAIN_COST) + " energía, sube la forma."
+			if good:
+				career.data.free += 1
+				career.save()
+				msg += " ¡Ganas +1 punto de mejora!"
 	menus.show_hub(msg, true)
 
 func _on_rematch() -> void :
