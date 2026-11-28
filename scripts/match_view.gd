@@ -43,7 +43,7 @@ var fill_light: DirectionalLight3D
 var night_mode: bool = false
 
 const CAM_MODES: = [
-	{"pos": Vector3(0, 3.3, -8.3), "fov": 40.0, "look_y": 0.95},
+	{"pos": Vector3(0, 3.3, -8.3), "fov": 40.0, "look_y": -0.5},
 	{"pos": Vector3(0, 10.5, -21.4), "fov": 19.46, "look_y": -0.78},
 ]
 var cam_mode: = 1
