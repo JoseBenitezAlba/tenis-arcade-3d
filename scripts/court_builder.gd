@@ -589,14 +589,14 @@ static func build(surface: String, day_v = false) -> Node3D:
 		# y los focos de pista sean los que manden. Antes el ambiente a 1.25
 		# dejaba todo plano y con aspecto de plástico.
 		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		e.ambient_light_color = Color("#1a2740")
-		e.ambient_light_energy = 0.30
+		e.ambient_light_color = Color("#34456a")
+		e.ambient_light_energy = 0.90
 	else:
 		e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 		e.ambient_light_energy = (0.58 if surface == "clay" else 0.42) if tod == 0 else 0.95
 	# ACES mantiene los focos y las líneas blancas sin quemar los colores.
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = (1.02 if tod == 0 else (1.10 if tod == 2 else 1.22))
+	e.tonemap_exposure = (1.02 if tod == 0 else (1.10 if tod == 2 else 1.12))
 	e.glow_enabled = true
 	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	if tod == 1:
@@ -605,11 +605,11 @@ static func build(surface: String, day_v = false) -> Node3D:
 		e.glow_hdr_threshold = 0.82
 		e.adjustment_enabled = true
 		e.adjustment_brightness = 1.02
-		e.adjustment_contrast = 1.16
-		e.adjustment_saturation = 0.96
+		e.adjustment_contrast = 1.08
+		e.adjustment_saturation = 0.92
 		e.fog_enabled = true
 		e.fog_light_color = Color("#0a1530")
-		e.fog_light_energy = 0.40
+		e.fog_light_energy = 0.55
 		e.fog_density = 0.0018
 		e.fog_sky_affect = 0.0
 	else:
@@ -623,7 +623,7 @@ static func build(surface: String, day_v = false) -> Node3D:
 	# Oclusión ambiental: pies, red y objetos dejan de parecer flotando.
 	e.ssao_enabled = true
 	e.ssao_radius = 1.15
-	e.ssao_intensity = (1.9 if tod == 1 else 1.1)
+	e.ssao_intensity = (1.4 if tod == 1 else 1.1)
 	e.ssao_power = 1.45
 	e.ssao_detail = 0.55
 	e.ssao_horizon = 0.06
@@ -633,7 +633,7 @@ static func build(surface: String, day_v = false) -> Node3D:
 
 	var sun: = DirectionalLight3D.new()
 	sun.rotation_degrees = (Vector3(-32, 315, 0) if surface == "clay" else Vector3(-52, 168, 0)) if tod != 2 else Vector3(-24, 148, 0)
-	sun.light_energy = 0.95 if tod == 0 else (1.25 if tod == 2 else 0.22)
+	sun.light_energy = 0.95 if tod == 0 else (1.25 if tod == 2 else 0.40)
 	sun.light_color = Color("#fff4e0") if tod == 0 else (Color("#ffc98a") if tod == 2 else Color("#8fb4ff"))
 	sun.shadow_enabled = tod != 1
 	sun.shadow_opacity = 0.32
@@ -659,8 +659,8 @@ static func build(surface: String, day_v = false) -> Node3D:
 				spot.spot_range = 52.0
 				spot.spot_angle = 62.0
 				spot.spot_attenuation = 0.85
-				spot.light_energy = 3.15
-				spot.light_color = Color("#fff2d0")
+				spot.light_energy = 2.3
+				spot.light_color = Color("#fff6e4")
 				spot.shadow_enabled = true
 				spot.shadow_bias = 0.02
 				spot.shadow_normal_bias = 0.9
