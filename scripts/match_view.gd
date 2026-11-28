@@ -46,11 +46,10 @@ var fill_light: DirectionalLight3D
 var night_mode: bool = false
 
 const CAM_MODES: = [
-	# 4.8 m detrás de la línea de fondo: el hueco libre antes de la grada.
-	# Así los dos lados comparten altura, distancia y FOV exactos y la cámara
-	# no queda dentro de la grada al cambiar de lado.
-	{"pos": Vector3(0, 3.0, -4.8), "fov": 50.0, "look_y": 0.2},
-	{"pos": Vector3(0, 4.0, -4.8), "fov": 60.0, "look_y": -1.2},
+	# Encuadre anterior a Arreglosv1 (restaurado a petición de José): más alto y lejano,
+	# con plano cercano grande en la mitad lejana para no ver dentro de la grada.
+	{"pos": Vector3(0, 3.3, -8.3), "fov": 40.0, "look_y": -0.5},
+	{"pos": Vector3(0, 10.5, -21.4), "fov": 19.46, "look_y": -0.78},
 ]
 var cam_mode: = 1
 
@@ -310,6 +309,8 @@ var _closeup_ok: = false
 var _closeup_delay: = 0.0
 var _was_closeup: = false
 var _cam_near: = true
+var _far_dressing: Array = []
+var _fd_hidden: = false
 var _sweep_t: = 0.0
 var _tut_n: = 0
 var _idle_ball_t: = 0.0
@@ -372,6 +373,18 @@ func _ready() -> void :
 	crowd.night = night_mode
 	add_child(crowd)
 	crowd.build()
+	# Zocalo del fondo y primeras filas de la grada lejana (z 29.35-30.6). En la mitad
+	# lejana con camara de pista se ocultan: el plano cercano las rebanaba en arcos curvos
+	# visibles y la camara no llega a verlas. Muro y tablones (z <= 29.37) quedan visibles.
+	var stack: Array = [court, crowd]
+	while stack.size() > 0:
+		var nd: Node = stack.pop_back()
+		for ch in nd.get_children():
+			stack.append(ch)
+		if nd is MeshInstance3D:
+			var gz: float = nd.global_position.z
+			if gz > 29.35 and gz < 30.6:
+				_far_dressing.append(nd)
 	sfx = SoundKit.new()
 	add_child(sfx)
 	_amb = AudioStreamPlayer.new()
@@ -610,7 +623,7 @@ func _ready() -> void :
 	var cp: Dictionary = camera_pose(cam_mode, sim.pl[0].near)
 	cam.position = cp["pos"]
 	cam.fov = cp["fov"]
-	cam.near = 0.05
+	cam.near = 16.0 if cam_mode == 1 else 0.05
 	add_child(cam)
 	cam.look_at(Vector3(0, cp["look_y"], NZ))
 	cam.make_current()
@@ -1331,9 +1344,7 @@ func _physics_process(dt: float) -> void :
 
 
 		var cc: Dictionary = camera_pose(cam_mode, sim.pl[0].near)
-		# La cámara está cerca de la línea de fondo: debe seguir la X del
-		# jugador para no dejarlo pegado al borde de la pantalla.
-		var target_x: float = clampf(sim.ball.x * 0.15 + sim.pl[0].x * 0.85, -3.0, 3.0) if cam_mode == 1 else clampf(sim.ball.x * 0.35 + sim.pl[0].x * 0.75, -3.4, 3.4)
+		var target_x: float = clampf(sim.ball.x * 0.06 + sim.pl[0].x * 0.04, -0.6, 0.6) if cam_mode == 1 else clampf(sim.ball.x * 0.35 + sim.pl[0].x * 0.15, -2.6, 2.6)
 		goal_pos = Vector3(target_x, cc["pos"].y, cc["pos"].z)
 		goal_fov = cc["fov"]
 		goal_look = Vector3(sim.ball.x * (0.025 if cam_mode == 1 else 0.2), cc["look_y"], NZ)
@@ -1373,9 +1384,15 @@ func _physics_process(dt: float) -> void :
 		cam.position.z = goal_pos.z + randf_range(-1.0, 1.0) * shake * 0.38
 	elif shake > 0.0:
 		shake = maxf(0.0, shake - dt)
-	# La cámara está en el hueco libre tras la línea de fondo, delante de la
-	# grada: no hace falta recortar geometría con un plano cercano grande.
-	cam.near = 0.05
+	# Mitad lejana (modo pista): la posicion espejada queda empotrada en la grada del fondo
+	# (z~32); el plano cercano recorta esa grada, su zocalo y el muro/tablones de ese fondo
+	# (z 28.8-29.4, a 2.7-3.3m), que si no asoman como banda en el borde inferior.
+	cam.near = 0.05 if closeup else (16.0 if cam_mode == 1 else (4.0 if not sim.pl[0].near else 0.05))
+	var fd_hide: bool = cam_mode == 0 and not sim.pl[0].near and not closeup and not replaying
+	if fd_hide != _fd_hidden:
+		_fd_hidden = fd_hide
+		for m in _far_dressing:
+			m.visible = not fd_hide
 	cam.look_at(cam_look)
 	if fill_light != null:
 		var fgoal: float = (0.95 if closeup else 0.0) if night_mode else 0.0
@@ -1535,7 +1552,7 @@ func _end_replay() -> void :
 	var cc: Dictionary = camera_pose(cam_mode, sim.pl[0].near)
 	cam.position = cc["pos"]
 	cam.fov = cc["fov"]
-	cam.near = 0.05
+	cam.near = 16.0 if cam_mode == 1 else 0.05
 	cam.look_at(Vector3(0, cc["look_y"], NZ))
 
 func _pts_line() -> String:

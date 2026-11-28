@@ -23,6 +23,8 @@ class FakeEnt:
 	var prep_t: = 0.0
 	var vx: = 0.0
 	var vz: = 0.0
+	var dive_t: = 0.0
+	var getup_t: = 0.0
 
 var fig: PlayerFig
 var crowd: CrowdFX
