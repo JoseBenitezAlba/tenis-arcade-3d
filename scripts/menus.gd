@@ -414,15 +414,7 @@ func show_hub(msg: String, ok: = true) -> void :
 		career_msg_ok = ok
 	_clear()
 	var d = career.data
-	var head: = _panel()
-	var hb: = HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 30)
-	head.add_child(hb)
-	var info: = _sub(d.name + " · Temporada " + str(int(d.season)) + " · " + str(d.won) + "V-" + str(d.lost) + "D · " + str(d.titles) + " títulos", 18, Color.WHITE)
-	hb.add_child(info)
-	var rk: = _sub("#" + str(career.my_rank()) + " · " + str(d.pts) + " pts", 20, Color("#ffd23f"))
-	hb.add_child(rk)
-	root_box.add_child(head)
+	root_box.add_child(_career_header())
 	if career_msg != "":
 		var mp: = _panel()
 		var ml: = _sub(career_msg, 15, Color("#cfffc9") if career_msg_ok else Color("#ffd0d0"))
@@ -469,27 +461,45 @@ func show_hub(msg: String, ok: = true) -> void :
 		else:
 			vb.add_child(_sub("Se sortea el cuadro al empezar. Cada ronda: 1 set (GS: mejor de 3 desde semis).", 13))
 		var btns: = []
-		var pb: = _btn("JUGAR " + ("PARTIDO" if d.tour else "TORNEO"), false, true)
-		pb.pressed.connect( func(): sfx.play("click");play_career_match.emit())
-		btns.append(pb)
-		focus_first = pb
-		var _tdone: bool = career.training_done()
-		var tb2: = _btn("ENTRENAMIENTO COMPLETADO" if _tdone else "ENTRENAMIENTO · LATAS", true)
-		tb2.disabled = _tdone
-		tb2.pressed.connect( func():
-			sfx.play("click")
-			training_from = "career"
-			training_mode = "cans"
-			play_training.emit())
-		btns.append(tb2)
-		var tb3: = _btn("ENTRENAMIENTO · DIANAS", false)
-		tb3.disabled = _tdone
-		tb3.pressed.connect( func():
-			sfx.play("click")
-			training_from = "career"
-			training_mode = "targets"
-			play_training.emit())
-		btns.append(tb3)
+		var due: bool = career.at_tournament()
+		if not d.tour:
+			vb.add_child(_sub("Torneo: -" + str(career.tourn_cost(idx)) + "% energía · Entrenar: -" + str(Career.TRAIN_COST) + "% · Descansar: energía al 100%, la forma baja un poco" + (" · Descansar o entrenar esta semana = no te inscribes" if due else ""), 12, Color("#9fb3e8")))
+		var cost: int = career.tourn_cost(idx)
+		if due:
+			var pb: = _btn("JUGAR " + ("PARTIDO" if d.tour else "TORNEO"), false, true)
+			pb.disabled = not d.tour and not career.can_enter()
+			pb.pressed.connect( func(): sfx.play("click");play_career_match.emit())
+			btns.append(pb)
+			focus_first = pb
+			if not d.tour and career.energy() < cost:
+				vb.add_child(_sub("Sin energía para inscribirte (necesitas " + str(cost) + "%). Descansa para recuperarla.", 13, Color("#ffd0d0")))
+		else:
+			var fw: int = career.tourn_week() - int(d.week)
+			vb.add_child(_sub("El torneo empieza en la semana " + str(career.tourn_week()) + ". " + ("Falta 1 semana." if fw == 1 else "Faltan " + str(fw) + " semanas."), 13, Color("#ffe27a")))
+		if not d.tour:
+			var rb: = _btn("DESCANSAR", not due)
+			rb.pressed.connect( func():
+				sfx.play("click")
+				show_hub(career.rest_week()))
+			btns.append(rb)
+			if not due:
+				focus_first = rb
+			var tb2: = _btn("ENTRENAR · LATAS", true)
+			tb2.disabled = not career.can_train()
+			tb2.pressed.connect( func():
+				sfx.play("click")
+				training_from = "career"
+				training_mode = "cans"
+				play_training.emit())
+			btns.append(tb2)
+			var tb3: = _btn("ENTRENAR · DIANAS", false)
+			tb3.disabled = not career.can_train()
+			tb3.pressed.connect( func():
+				sfx.play("click")
+				training_from = "career"
+				training_mode = "targets"
+				play_training.emit())
+			btns.append(tb3)
 		if d.free > 0:
 			var up: = _btn("MEJORAR (" + str(int(d.free)) + ")", true)
 			up.pressed.connect( func(): sfx.play("click");tab = "stats";show_hub(""))
@@ -525,11 +535,14 @@ func show_hub(msg: String, ok: = true) -> void :
 				s.bg_color = Color("#3a5cd4")
 				s.set_corner_radius_all(18)
 				return s).call())
-		tb.pressed.connect( func(): sfx.play("click");tab = tid;show_hub(""))
+		if tid == "cal":
+			tb.pressed.connect( func(): sfx.play("click");show_calendar())
+		else:
+			tb.pressed.connect( func(): sfx.play("click");tab = tid;show_hub(""))
 		tabs.add_child(tb)
 	root_box.add_child(tabs)
 	var content: = _panel()
-	content.custom_minimum_size = Vector2(900, 330)
+	content.custom_minimum_size = Vector2(900, 260)
 	root_box.add_child(content)
 	if tab == "cal":
 		content.add_child(_calendar_table())
@@ -574,7 +587,7 @@ func _mk_row(cells: Array, widths: Array, cols: Array = [], bold: = false) -> HB
 func _calendar_table() -> VBoxContainer:
 	var v: = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
-	v.add_child(_mk_row(["#", "Torneo", "Categoría", "Resultado"], [40, 320, 160, 340], [Color("#8ea2d8"), Color("#8ea2d8"), Color("#8ea2d8"), Color("#8ea2d8")]))
+	v.add_child(_mk_row(["Sem.", "Torneo", "Categoría", "Resultado"], [50, 310, 160, 340], [Color("#8ea2d8"), Color("#8ea2d8"), Color("#8ea2d8"), Color("#8ea2d8")]))
 	var d = career.data
 	for i in Career.CAL.size():
 		var def: Dictionary = Career.CAL[i]
@@ -585,7 +598,7 @@ func _calendar_table() -> VBoxContainer:
 			res = hi.res + " · +" + str(hi.pts)
 		elif i == d.tIdx:
 			res = "En juego" if d.tour else "Siguiente"
-		v.add_child(_mk_row([i + 1, def.n, T.n, res], [40, 320, 160, 340], [], i == d.tIdx))
+		v.add_child(_mk_row([career.week_of(i), def.n, T.n, res], [50, 310, 160, 340], [], i == d.tIdx))
 	return v
 
 func _rank_table() -> VBoxContainer:
@@ -663,3 +676,149 @@ func show_over(win: bool, sets0: int, sets1: int, cpu_label: String, career_resu
 		menu.pressed.connect( func(): sfx.play("click");back_to_menu.emit())
 		root_box.add_child(_row([menu]))
 		again.grab_focus()
+
+
+# Calendario en tres paneles: semanas, ficha del torneo y su historial. Solo datos de la partida.
+func _chip(label: String, value: String, col: = Color.WHITE) -> VBoxContainer:
+	var v: = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	var a: = _sub(label, 11, Color("#8ea2d8"))
+	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var b: = _sub(value, 22, col)
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(a)
+	v.add_child(b)
+	return v
+
+func _energy_bar(pct: float, w: = 170) -> VBoxContainer:
+	var v: = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	var a: = _sub("ENERGÍA " + str(int(round(pct))) + "%", 11, Color("#8ea2d8"))
+	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var pb: = ProgressBar.new()
+	pb.min_value = 0
+	pb.max_value = 100
+	pb.value = pct
+	pb.show_percentage = false
+	pb.custom_minimum_size = Vector2(w, 16)
+	var fg: = StyleBoxFlat.new()
+	fg.bg_color = Color("#3ddc82") if pct >= 50.0 else (Color("#ffc14d") if pct >= 25.0 else Color("#ff6b6b"))
+	fg.set_corner_radius_all(6)
+	var bg: = StyleBoxFlat.new()
+	bg.bg_color = Color("#121b3a")
+	bg.set_corner_radius_all(6)
+	pb.add_theme_stylebox_override("fill", fg)
+	pb.add_theme_stylebox_override("background", bg)
+	v.add_child(a)
+	v.add_child(pb)
+	return v
+
+func _career_header() -> PanelContainer:
+	var d = career.data
+	var head: = _panel()
+	var hb: = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 34)
+	head.add_child(hb)
+	hb.add_child(_chip("MODO CARRERA", String(d.name), Color("#ffd23f")))
+	hb.add_child(_chip("RANKING", "#" + str(career.my_rank()), Color.WHITE))
+	hb.add_child(_energy_bar(career.energy()))
+	hb.add_child(_chip("FORMA", str(int(round(career.form()))), Color("#9fe8b0")))
+	hb.add_child(_chip("SEMANA", str(int(d.week)) + " · Temp. " + str(int(d.season)), Color.WHITE))
+	hb.add_child(_chip("PUNTOS", str(int(d.pts)), Color("#ffd23f")))
+	hb.add_child(_chip("BALANCE", str(d.won) + "V-" + str(d.lost) + "D · " + str(d.titles) + " tít.", Color("#c9d6ff")))
+	return head
+
+func show_calendar(sel: = -1) -> void :
+	_clear()
+	var d = career.data
+	root_box.add_child(_career_header())
+	if sel < 0:
+		sel = clampi(int(d.tIdx), 0, Career.CAL.size() - 1)
+	var cols: = HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 10)
+	root_box.add_child(cols)
+	var left: = _panel()
+	left.custom_minimum_size = Vector2(300, 440)
+	var lv: = VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 4)
+	left.add_child(lv)
+	lv.add_child(_sub("CALENDARIO · TEMPORADA " + str(int(d.season)), 14, Color("#ffd23f")))
+	var mid: = _panel()
+	mid.custom_minimum_size = Vector2(340, 440)
+	var right: = _panel()
+	right.custom_minimum_size = Vector2(260, 440)
+	cols.add_child(left)
+	cols.add_child(mid)
+	cols.add_child(right)
+	var focus_btn: Button = null
+	for i in Career.CAL.size():
+		var def: Dictionary = Career.CAL[i]
+		var stt: Dictionary = career.tourn_status(i)
+		var lb: = _btn("Sem " + str(career.week_of(i)) + " · " + def.n + (" ●" if i == int(d.tIdx) else (" ✓" if stt.past else "")), i == sel)
+		lb.custom_minimum_size = Vector2(270, 34)
+		lb.add_theme_font_size_override("font_size", 14)
+		lb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var idx: int = i
+		lb.focus_entered.connect( func(): _fill_sheet(mid, right, idx))
+		lb.pressed.connect( func(): sfx.play("click");_fill_sheet(mid, right, idx))
+		lv.add_child(lb)
+		if i == sel:
+			focus_btn = lb
+	_fill_sheet(mid, right, sel)
+	var back: = _btn("VOLVER")
+	back.pressed.connect( func(): sfx.play("click");show_hub(""))
+	root_box.add_child(_row([back]))
+	if focus_btn != null:
+		focus_btn.grab_focus()
+
+func _wrap(l: Label, w: = 300) -> Label:
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(w, 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	return l
+
+func _fill_sheet(mid: PanelContainer, right: PanelContainer, i: int) -> void :
+	for p in [mid, right]:
+		for c in p.get_children():
+			p.remove_child(c)
+			c.queue_free()
+	var d = career.data
+	var def: Dictionary = Career.CAL[i]
+	var T: Dictionary = Career.TIERS[def.t]
+	var stt: Dictionary = career.tourn_status(i)
+	var mv: = VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 6)
+	mid.add_child(mv)
+	var ban: = PanelContainer.new()
+	var bs: = StyleBoxFlat.new()
+	bs.bg_color = {"clay": Color("#b5502a"), "grass": Color("#2f8a3e"), "hard": Color("#2b5fa8")}[def.s]
+	bs.set_corner_radius_all(10)
+	bs.content_margin_left = 12
+	bs.content_margin_top = 10
+	bs.content_margin_bottom = 10
+	ban.add_theme_stylebox_override("panel", bs)
+	ban.add_child(_wrap(_sub(def.n, 24, Color.WHITE), 300))
+	mv.add_child(ban)
+	mv.add_child(_wrap(_sub(T.n + " · Semana " + str(career.week_of(i)), 15, Color.WHITE), 310))
+	mv.add_child(_wrap(_sub("Superficie: " + ({"clay": "Arcilla", "grass": "Césped", "hard": "Pista dura"}[def.s]) + " · " + ("Día" if def.get("d", true) else "Noche"), 15, Color("#e8eefc")), 310))
+	mv.add_child(_wrap(_sub("Puntos al campeón: " + str(int(T.pts)), 15, Color("#e8eefc")), 310))
+	mv.add_child(_wrap(_sub("Cuadro: " + str(int(pow(2, T.rounds))) + " jugadores · " + str(int(T.rounds)) + " rondas", 15, Color("#e8eefc")), 310))
+	mv.add_child(_wrap(_sub("Coste de energía: " + str(career.tourn_cost(i)) + "%", 15, Color("#e8eefc")), 310))
+	var rk_lo: int = int(T.lo) + 1
+	mv.add_child(_wrap(_sub("Rivales del cuadro: puestos " + str(rk_lo) + " a " + str(int(T.hi) + 1) + " por nivel", 15, Color("#e8eefc")), 310))
+	mv.add_child(_wrap(_sub("Estado: " + String(stt.txt), 16, Color("#ffe27a") if stt.play else Color("#9fb3e8")), 310))
+	if i == int(d.tIdx) and (stt.play or d.tour != null):
+		var pb: = _btn("CONTINUAR TORNEO" if d.tour else "INSCRIBIRSE", false, true)
+		pb.pressed.connect( func(): sfx.play("click");play_career_match.emit())
+		mv.add_child(_row([pb]))
+	var rv: = VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 6)
+	right.add_child(rv)
+	rv.add_child(_wrap(_sub("HISTORIAL DE ESTE TORNEO", 14, Color("#ffd23f")), 240))
+	var hist: = career.tourn_history(def.n)
+	if hist.is_empty():
+		rv.add_child(_wrap(_sub("Aún no se ha jugado en esta carrera. Aquí aparecerán el campeón y tu resultado de cada temporada.", 14), 240))
+	else:
+		for e in hist:
+			rv.add_child(_wrap(_sub("Temp. " + str(int(e.season)) + ": campeón " + String(e.champ), 14, Color("#e8eefc")), 240))
+			rv.add_child(_wrap(_sub("   Tu resultado: " + String(e.get("res", "—")), 13), 240))
