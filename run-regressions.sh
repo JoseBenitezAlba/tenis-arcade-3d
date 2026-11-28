@@ -52,4 +52,6 @@ run serve_line_interpolation
 run point_auto_advance
 run step_cadence_regression
 run screen_axis_keyboard
+run career_ui_smoke
+run career_new_clean_regression
 printf 'Finished. Read all logs, known preparation residual and exit-resource warnings in continuity note.\n'

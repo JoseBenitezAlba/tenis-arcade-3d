@@ -32,16 +32,16 @@ const TIERS: = {
 	"F": {"n": "Finales", "pts": 1500, "rounds": 3, "lo": 0, "hi": 11}, 
 }
 const CAL: = [
-	{"n": "Challenger del Sur", "t": "C", "s": "clay", "d": true}, 
-	{"n": "Open Costa Azul", "t": "250", "s": "hard", "d": true}, 
-	{"n": "Abierto de Oceanía", "t": "GS", "s": "hard", "d": false}, 
-	{"n": "Copa del Golfo", "t": "500", "s": "hard", "d": true}, 
-	{"n": "Masters Palmeral", "t": "1000", "s": "grass", "d": true}, 
-	{"n": "Masters Tierra Roja", "t": "1000", "s": "clay", "d": true}, 
-	{"n": "Gran Premio Condal", "t": "500", "s": "grass", "d": true}, 
-	{"n": "Grand Slam de la Capital", "t": "GS", "s": "clay", "d": true}, 
-	{"n": "Abierto del Atlántico", "t": "500", "s": "hard", "d": false}, 
-	{"n": "Finales del Circuito", "t": "F", "s": "hard", "d": false}, 
+	{"n": "Challenger del Sur", "t": "C", "s": "clay", "d": true, "city": "Buenos Aires", "country": "ARG"},
+	{"n": "Open Costa Azul", "t": "250", "s": "hard", "d": true, "city": "Niza", "country": "FRA"},
+	{"n": "Abierto de Oceanía", "t": "GS", "s": "hard", "d": false, "city": "Melbourne", "country": "AUS"},
+	{"n": "Copa del Golfo", "t": "500", "s": "hard", "d": true, "city": "Dubái", "country": "UAE"},
+	{"n": "Masters Palmeral", "t": "1000", "s": "grass", "d": true, "city": "Miami", "country": "USA"},
+	{"n": "Masters Tierra Roja", "t": "1000", "s": "clay", "d": true, "city": "Madrid", "country": "ESP"},
+	{"n": "Gran Premio Condal", "t": "500", "s": "grass", "d": true, "city": "Barcelona", "country": "ESP"},
+	{"n": "Grand Slam de la Capital", "t": "GS", "s": "clay", "d": true, "city": "París", "country": "FRA"},
+	{"n": "Abierto del Atlántico", "t": "500", "s": "hard", "d": false, "city": "Nueva York", "country": "USA"},
+	{"n": "Finales del Circuito", "t": "F", "s": "hard", "d": false, "city": "Turín", "country": "ITA"},
 ]
 
 # Semana del año en que empieza cada torneo (52 semanas por temporada).

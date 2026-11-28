@@ -157,6 +157,7 @@ func _start_match(cfg: Dictionary) -> void :
 	match_view = MatchView.new()
 	match_view.set_meta("surface", cfg.surface)
 	match_view.set_meta("cpu_look", cfg.get("cpu_look", 2))
+	match_view.set_meta("my_look", cfg.get("my_look", 0))
 	match_view.set_meta("my_name", cfg.get("my_name", "TÚ"))
 	match_view.set_meta("cpu_label", cfg.get("cpu_label", "CPU"))
 	match_view.set_meta("day", cfg.get("day", false))
@@ -241,6 +242,7 @@ func _on_career_match() -> void :
 		"cpu_name": opp.n.split(" ")[-1], 
 		"cpu_label": opp.n.split(" ")[-1] + Career.pers_suffix(Career.pers_of(opp.n)), 
 		"cpu_look": abs(opp.n.hash()) % 5, 
+		"my_look": 1,
 		"my_name": career.data.name, 
 		"sets_to_win": sets_to_win, 
 		"day": def.get("d", true), 
@@ -382,7 +384,7 @@ func _on_training() -> void :
 	var tidx: int = int(career.data.tour.idx) if career.data.tour != null else int(career.data.tIdx)
 	tidx = clampi(tidx, 0, Career.CAL.size() - 1)
 	var surf: String = Career.CAL[tidx].s
-	training_view.setup({"surface": surf, "look": 0, "mode": menus.training_mode})
+	training_view.setup({"surface": surf, "look": 1, "mode": menus.training_mode})
 	add_child(training_view)
 	training_view.quit_to_menu.connect(_on_training_quit)
 	await get_tree().process_frame
@@ -402,7 +404,9 @@ func _on_training_quit() -> void :
 		tot = training_view.total_cans
 		training_view.queue_free()
 		training_view = null
-	var msg: = "Entrenamiento de saque: " + str(sc) + "/" + str(tot) + " latas derribadas."
+	var what: String = "dianas" if menus.training_mode == "targets" else "latas"
+	var kind: String = "precisión" if menus.training_mode == "targets" else "saque"
+	var msg: = "Entrenamiento de " + kind + ": " + str(sc) + "/" + str(tot) + " " + what + "."
 	menus.visible = true
 	if menus.training_from == "games":
 		menus.training_from = "career"
