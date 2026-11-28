@@ -1,7 +1,7 @@
 extends SceneTree
 func _initialize():call_deferred("run")
 func press(id:int,p:Vector2,value:bool):
- var e=InputEventScreenTouch.new();e.index=id;e.position=p;e.pressed=value;Input.parse_input_event(e)
+ var e=InputEventScreenTouch.new();e.index=id;e.position=root.get_final_transform()*p;e.pressed=value;Input.parse_input_event(e)
 func run():
  var host=load("res://scripts/main.gd").new();host._register_inputs()
  var mv=MatchView.new();mv.set_meta("force_touch",true);mv.setup({"demo":false,"AIP":host.DIFF_PARAMS[1],"sets_to_win":1});root.add_child(mv)
@@ -19,8 +19,10 @@ func run():
  press(1,hp,true);await process_frame;mv._physics_process(1.0/60)
  press(1,hp,false);await process_frame
  print("TOUCH SERVE stage ",mv.sim.serve_stage);assert(mv.sim.serve_stage=="toss")
- while mv.sim.ball.toss_t < 0.36:
-  mv._physics_process(1.0/60);await process_frame
+ var _steps:int=0
+ while mv.sim.ball.y < 2.8 and _steps < 120:
+  _steps+=1;mv._physics_process(1.0/60);await process_frame
+ print("TOUCH SERVE toss height ",mv.sim.ball.y," steps ",_steps);assert(mv.sim.ball.y >= 2.8 and mv.sim.serve_stage=="toss")
  press(1,hp,true);await process_frame;mv._physics_process(1.0/60)
  press(1,hp,false);await process_frame
  print("TOUCH SERVE after second ",mv.sim.serve_stage);assert(mv.sim.serve_stage=="hit")
