@@ -15,8 +15,12 @@ const SHORTS_MODEL: = "res://models/Casual_Hoodie.glb"
 const LOOKS: = [
 	{"shirt": "#2b7cd3", "shorts": "#1c2833", "skin": "#b07850", "hair": "#3a2a18"}, 
 	{"shirt": "#f2f2f2", "shorts": "#3d5a80", "skin": "#a06b42", "hair": "#141414"}, 
-	{"shirt": "#1f4fa8", "shorts": "#f2f2f2", "skin": "#b07850", "hair": "#141414"},
+	{"shirt": "#d94f8a", "shorts": "#f2f2f2", "skin": "#c98d62", "hair": "#2a1d12"},
 	{"shirt": "#f2a13c", "shorts": "#22303c", "skin": "#c98d62", "hair": "#7a4a1e"}, 
+	{"shirt": "#2f8f5b", "shorts": "#132a20", "skin": "#8a5a35", "hair": "#141414"},
+	{"shirt": "#7b4fc2", "shorts": "#f2f2f2", "skin": "#f0c9a0", "hair": "#7a4a1e"},
+	{"shirt": "#f2d23c", "shorts": "#1c2833", "skin": "#a06b42", "hair": "#2a1d12"},
+	{"shirt": "#1fb0c9", "shorts": "#1c2833", "skin": "#c98d62", "hair": "#3a2a18"},
 ]
 const P0: = {"shirt": "#c93a32", "shorts": "#f2f2f2", "skin": "#b07850", "hair": "#2a1d12"}
 const CHAR_SCALE: = 1.083
@@ -1722,6 +1726,16 @@ func _update_pose(e, dt: float) -> void:
 		_feet_follow_legs = true
 		_ready_stance()
 		position.y -= 0.045
+		if not point_finished_visual:
+			# Vida continua en espera: traslado de peso y bote sutil de rodillas.
+			# Amplitudes pequenas para no romper apoyos ni metricas de suela.
+			_idle_t += dt
+			var sway: float = sin(_idle_t * 1.7)
+			var bounce: float = sin(_idle_t * 3.4)
+			rotation.z += 0.028 * sway
+			_serve_knees(0.05 * (0.5 + 0.5 * bounce))
+			position.y += 0.006 * bounce
+			_bend_torso(0.02 * sway)
 	# Espera de saque: brazo de raqueta relajado al costado (referencia Jose),
 	# fundido con carry_k para que suba con el inicio del saque sin salto.
 	if e.wait_serve and e.swing <= 0.0 and carry_k > 0.01:
