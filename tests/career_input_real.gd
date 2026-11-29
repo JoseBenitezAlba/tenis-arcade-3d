@@ -9,24 +9,26 @@ func key(k:int):
 		var e:=InputEventKey.new();e.keycode=k;e.physical_keycode=k;e.pressed=pressed
 		root.push_input(e)
 	await process_frame;await process_frame
+func tn(b)->String:
+	return String(b.get_meta('torneo','')) if b.has_meta('torneo') else b.text
 func run():
 	var sfx=SoundKit.new();root.add_child(sfx)
 	var menus=GameMenus.new(sfx);root.add_child(menus)
 	var c:=Career.new();c.new_career('Input')
-	c.data.week=Career.WEEKS[0];c.data.energy=100.0
+	c.data.week=c.weeks()[0];c.data.energy=100.0
 	menus.show_menu(c);menus.show_calendar()
 	await process_frame;await process_frame
 	var f0=root.gui_get_focus_owner()
-	ck(f0!=null and 'Challenger del Sur' in f0.text)
+	ck(f0!=null and 'Challenger del Sur' in tn(f0))
 	var fired:=[0]
 	menus.play_career_match.connect(func():fired[0]+=1)
 	await key(KEY_DOWN)
 	var f1=root.gui_get_focus_owner()
-	ck(f1!=f0 and 'Open Costa Azul' in f1.text)
-	print('PASS bajar foco cambia de torneo: ',f1.text)
+	ck(f1!=f0 and 'Costa Dorada' in tn(f1))
+	print('PASS bajar foco cambia de torneo: ',tn(f1))
 	await key(KEY_UP)
-	print('DBG foco tras UP: ',root.gui_get_focus_owner().text)
-	ck('Challenger del Sur' in root.gui_get_focus_owner().text)
+	print('DBG foco tras UP: ',tn(root.gui_get_focus_owner()))
+	ck('Challenger del Sur' in tn(root.gui_get_focus_owner()))
 	await key(KEY_RIGHT)
 	var fo=root.gui_get_focus_owner()
 	print('DBG foco tras RIGHT: ',fo.text if fo is Button else fo)

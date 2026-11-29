@@ -44,6 +44,29 @@ const CAL: = [
 	{"n": "Finales del Circuito", "t": "F", "s": "hard", "d": false, "city": "Turín", "country": "ITA"},
 ]
 
+# Calendario 2 (carreras nuevas): circuito de abajo arriba, con 3 Challenger y 3 ATP 250 abiertos para poder subir.
+# Las partidas guardadas anteriores siguen con CAL (10 torneos) y sin bloqueo por ranking.
+const CAL2: = [
+	{"n": "Challenger del Sur", "t": "C", "s": "clay", "d": true, "city": "Buenos Aires", "country": "ARG"},
+	{"n": "Challenger Costa Dorada", "t": "C", "s": "clay", "d": true, "city": "Tarragona", "country": "ESP"},
+	{"n": "Challenger Ciudad Jardín", "t": "C", "s": "hard", "d": true, "city": "Lyon", "country": "FRA"},
+	{"n": "Open Costa Azul", "t": "250", "s": "hard", "d": true, "city": "Niza", "country": "FRA"},
+	{"n": "Abierto del Estrecho", "t": "250", "s": "clay", "d": true, "city": "Tánger", "country": "MAR"},
+	{"n": "Copa del Golfo", "t": "500", "s": "hard", "d": true, "city": "Dubái", "country": "UAE"},
+	{"n": "Masters Palmeral", "t": "1000", "s": "grass", "d": true, "city": "Miami", "country": "USA"},
+	{"n": "Masters Tierra Roja", "t": "1000", "s": "clay", "d": true, "city": "Madrid", "country": "ESP"},
+	{"n": "Gran Premio Condal", "t": "500", "s": "grass", "d": true, "city": "Barcelona", "country": "ESP"},
+	{"n": "Grand Slam de la Capital", "t": "GS", "s": "clay", "d": true, "city": "París", "country": "FRA"},
+	{"n": "Open de la Hierba", "t": "250", "s": "grass", "d": true, "city": "Londres", "country": "GBR"},
+	{"n": "Abierto de Oceanía", "t": "GS", "s": "hard", "d": false, "city": "Melbourne", "country": "AUS"},
+	{"n": "Abierto del Atlántico", "t": "500", "s": "hard", "d": false, "city": "Nueva York", "country": "USA"},
+	{"n": "Finales del Circuito", "t": "F", "s": "hard", "d": false, "city": "Turín", "country": "ITA"},
+]
+const WEEKS2: = [3, 6, 9, 12, 15, 19, 23, 27, 31, 35, 39, 43, 47, 50]
+# Ranking mínimo para inscribirse (0 = abierto). Valores de equilibrio provisionales, no reglas ATP.
+const RANK_REQ: = {"C": 0, "250": 450, "500": 150, "1000": 40, "GS": 30, "F": 12}
+const RANK_TOP: = 1000
+
 # Semana del año en que empieza cada torneo (52 semanas por temporada).
 const WEEKS: = [3, 8, 13, 19, 24, 29, 34, 39, 44, 50]
 # Valores provisionales de balance, pendientes de probar jugando.
@@ -84,6 +107,7 @@ static func load_saved() -> Career:
 	if c == null:
 		return null
 	c._migrate_names()
+	c.upgrade_to_v3()
 	return c
 
 func _migrate_names() -> void :
@@ -111,11 +135,11 @@ static func delete_save() -> void :
 func new_career(pname: String) -> void :
 	var pool: = []
 	for p in POOL0:
-		pool.append({"n": p[0], "r": p[1], "pts": p[2], "sty": int(p[3]) if p.size() > 3 else hash(p[0]) % 3})
+		pool.append({"n": p[0], "r": p[1], "pts": rival_target(p[1]), "sty": int(p[3]) if p.size() > 3 else hash(p[0]) % 3})
 	data = {
-		"v": 2, "name": pname, "stats": {"pw": 3, "sp": 3, "pr": 3}, "free": 3, 
+		"v": 2, "cal": 2, "name": pname, "stats": {"pw": 3, "sp": 3, "pr": 3}, "free": 3, 
 		"season": 1, "tIdx": 0, "pts": 0, "pool": pool, "tour": null, 
-		"hist": [], "won": 0, "lost": 0, "titles": 0, 
+		"hist": [], "prev": {}, "carry": 0, "won": 0, "lost": 0, "titles": 0, 
 	}
 	migrate_v2()
 	save()
@@ -142,18 +166,74 @@ func standings() -> Array:
 	a.sort_custom( func(x, y): return x.pts > y.pts if x.pts != y.pts else x.r > y.r)
 	return a
 
+func is_v3() -> bool:
+	return int(data.get("cal", 1)) >= 2
+
+func cal() -> Array:
+	return CAL2 if is_v3() else CAL
+
+func weeks() -> Array:
+	return WEEKS2 if is_v3() else WEEKS
+
+func _lowest_pool_pts() -> int:
+	var m: int = 1 << 30
+	for p in data.pool:
+		m = mini(m, int(p.pts))
+	return m
+
+# Puesto 1-1000 (escala arcade, no es el calculo ATP real). Hasta RANK_ANCHORS[-1] se interpola entre puntos de anclaje
+# (en escala logaritmica del puesto); por encima, el puesto es la posicion entre los 24 rivales.
+const RANK_ANCHORS: = [[0, 1000], [120, 450], [300, 150], [800, 40], [1200, 25]]
+static func rival_target(r: float) -> int:
+	return int(round(1300.0 + (r - 0.6) * 10000.0))
+
+# parte del total anual de un rival que corresponde a un torneo de esta categoria (proporcional a sus puntos en el calendario)
+func rival_slot_share(p: Dictionary, T: Dictionary) -> int:
+	var tot: int = 0
+	for d in cal():
+		tot += int(TIERS[d.t].pts)
+	return int(round(float(rival_target(float(p.r))) * float(T.pts) / maxf(1.0, float(tot))))
+
+func rank_for(pts: int) -> int:
+	var last: Array = RANK_ANCHORS[RANK_ANCHORS.size() - 1]
+	if pts > int(last[0]):
+		var better: = 0
+		for p in data.pool:
+			if int(p.pts) >= pts:
+				better += 1
+		return better + 1
+	for i in range(1, RANK_ANCHORS.size()):
+		var a: Array = RANK_ANCHORS[i - 1]
+		var b: Array = RANK_ANCHORS[i]
+		if pts <= int(b[0]):
+			var x: float = clampf(float(pts - int(a[0])) / float(int(b[0]) - int(a[0])), 0.0, 1.0)
+			return clampi(int(round(float(a[1]) * pow(float(b[1]) / float(a[1]), x))), 25, RANK_TOP)
+	return 25
+
 func my_rank() -> int:
+	if is_v3():
+		return rank_for(int(data.pts))
 	var st: = standings()
 	for i in st.size():
 		if st[i].me:
 			return i + 1
 	return st.size()
 
+# Ranking exigido por el torneo i (0 = abierto). Solo carreras nuevas.
+func rank_req(i: int) -> int:
+	if not is_v3() or i < 0 or i >= cal().size():
+		return 0
+	return int(RANK_REQ.get(cal()[i].t, 0))
+
+func rank_ok(i: int) -> bool:
+	var rq: int = rank_req(i)
+	return rq == 0 or my_rank() <= rq
+
 func round_name(t: Dictionary, i: int) -> String:
 	return RNAMES.slice(4 - t.rounds)[i]
 
 func start_tournament() -> void :
-	var def: Dictionary = CAL[data.tIdx]
+	var def: Dictionary = cal()[data.tIdx]
 	var T: Dictionary = TIERS[def.t]
 	var idxs: = range(data.pool.size())
 	idxs.sort_custom( func(a, b): return data.pool[a].r > data.pool[b].r if data.pool[a].r != data.pool[b].r else a < b)
@@ -283,7 +363,7 @@ func player_from_stats() -> Dictionary:
 	return {"speed": (5.8 + 0.28 * sp) * fm * en, "T": (1.08 - 0.02 * pw) / (fm * en), "err": (1.5 - 0.1 * pr) / (fm * en)}
 
 func finish_tournament(wins: int) -> String:
-	var def: Dictionary = CAL[data.tour.idx]
+	var def: Dictionary = cal()[data.tour.idx]
 	var T: Dictionary = TIERS[def.t]
 	var n: int = T.rounds
 	var fr: = [0.05, 0.15, 0.4, 0.7, 1.0] if n == 4 else [0.15, 0.4, 0.7, 1.0]
@@ -311,9 +391,14 @@ func finish_tournament(wins: int) -> String:
 			f = order[k + 1] if k + 1 < order.size() else 0.05
 		else:
 			f = order[k] if k < order.size() else 0.05
-		o.p.pts += int(round(T.pts * f))
+		if is_v3():
+			# el rival ya parte de su total anual (rival_target): al jugar este torneo su resultado SUSTITUYE la parte esperada de este hueco, no se suma encima
+			o.p.pts = maxi(0, int(o.p.pts) - rival_slot_share(o.p, T) + int(round(T.pts * f)))
+		else:
+			o.p.pts += int(round(T.pts * f))
 		k += 1
 	data.hist.append({"n": def.n, "t": def.t, "res": res, "pts": pts})
+	_recalc_pts()
 	var champ_name: String = data.name if champ else (String(others[0].p.n) if others.size() > 0 else "")
 	data.facts.champs.append({"season": int(data.season), "n": def.n, "t": def.t, "champ": champ_name, "res": res, "pts": pts})
 	data.week = week_of(int(data.tour.idx)) + 1
@@ -325,7 +410,7 @@ func finish_tournament(wins: int) -> String:
 	return def.n + ": " + res + " · +" + str(pts) + " pts" + (" · ranking #" + str(rank0) + " -> #" + str(r1) if r1 != rank0 else " · ranking #" + str(r1))
 
 func on_career_end(win: bool) -> Dictionary:
-	var def: Dictionary = CAL[data.tour.idx]
+	var def: Dictionary = cal()[data.tour.idx]
 	var T: Dictionary = TIERS[def.t]
 	var gain: int
 	var msg: = ""
@@ -353,15 +438,51 @@ func on_career_end(win: bool) -> Dictionary:
 	save()
 	return {"msg": msg, "ok": ok}
 
+# Puntos de ranking (modelo arcade, no es el calculo ATP real): cada torneo del calendario cuenta con su ULTIMO resultado.
+# Si lo juegas esta temporada vale ese resultado; si aun no, vale el de la temporada pasada ("puntos que defiendes").
+# Un resultado peor reemplaza a uno mejor, asi el ranking puede bajar. "carry" es el resto de partidas antiguas y se apaga solo.
+func _recalc_pts() -> void :
+	if not is_v3() or not data.has("prev"):
+		return
+	var cur: Dictionary = {}
+	for h in data.hist:
+		cur[String(h.n)] = int(h.pts)
+	var tot: int = int(data.get("carry", 0))
+	for d in cal():
+		var k: String = String(d.n)
+		tot += int(cur[k]) if cur.has(k) else int(data.prev.get(k, 0))
+	data.pts = tot
+
+func _close_season_points() -> void :
+	if not is_v3():
+		data.pts = int(round(data.pts * 0.5))
+		return
+	if not data.has("prev"):
+		# primera vez: lo acumulado antes se queda como "carry" y se reparte a la mitad cada temporada
+		var sum_h: int = 0
+		for h in data.hist:
+			sum_h += int(h.pts)
+		data["carry"] = maxi(0, int(data.pts) - sum_h)
+		data["prev"] = {}
+	var nprev: Dictionary = {}
+	for d in cal():
+		nprev[String(d.n)] = int(data.prev.get(String(d.n), 0))
+	for h in data.hist:
+		nprev[String(h.n)] = int(h.pts)
+	data["prev"] = nprev
+	data["carry"] = int(round(int(data.get("carry", 0)) * 0.5))
+	data.hist = []
+	_recalc_pts()
+
 func end_season() -> void :
 	data.season += 1
 	data.week = week_of(0)
 	data.energy = 100.0
 	data.tIdx = 0
 	data.tour = null
-	data.pts = int(round(data.pts * 0.5))
+	_close_season_points()
 	for p in data.pool:
-		p.pts = int(round(p.pts * 0.5 + 300.0 * p.r))
+		p.pts = rival_target(p.r) if is_v3() else int(round(p.pts * 0.5 + 300.0 * p.r))
 	data.hist = []
 	save()
 
@@ -377,9 +498,9 @@ func migrate_v2() -> void :
 	if int(data.get("v", 1)) >= 2 and data.has("facts"):
 		return
 	data["v"] = 2
-	var ti: int = clampi(int(data.get("tIdx", 0)), 0, WEEKS.size() - 1)
+	var ti: int = clampi(int(data.get("tIdx", 0)), 0, weeks().size() - 1)
 	if not data.has("week"):
-		data["week"] = WEEKS[ti] if int(data.get("tIdx", 0)) < WEEKS.size() else 52
+		data["week"] = weeks()[ti] if int(data.get("tIdx", 0)) < weeks().size() else 52
 	if not data.has("energy"):
 		data["energy"] = 100.0
 	if not data.has("form"):
@@ -391,13 +512,13 @@ func migrate_v2() -> void :
 		}
 
 func week_of(idx: int) -> int:
-	return WEEKS[idx] if idx >= 0 and idx < WEEKS.size() else 52
+	return weeks()[idx] if idx >= 0 and idx < weeks().size() else 52
 
 func tourn_week() -> int:
 	return week_of(int(data.tIdx))
 
 func tourn_cost(idx: int) -> int:
-	return int(ENERGY_COST[CAL[idx].t])
+	return int(ENERGY_COST[cal()[idx].t])
 
 func energy() -> float:
 	return float(data.energy)
@@ -407,12 +528,12 @@ func form() -> float:
 
 # true si esta semana es la del siguiente torneo (o estás dentro de uno)
 func at_tournament() -> bool:
-	if int(data.tIdx) >= CAL.size():
+	if int(data.tIdx) >= cal().size():
 		return false
 	return data.tour != null or int(data.week) >= tourn_week()
 
 func can_enter() -> bool:
-	return int(data.tIdx) < CAL.size() and data.tour == null and int(data.week) >= tourn_week() and energy() >= tourn_cost(int(data.tIdx))
+	return int(data.tIdx) < cal().size() and data.tour == null and int(data.week) >= tourn_week() and energy() >= tourn_cost(int(data.tIdx)) and rank_ok(int(data.tIdx))
 
 func can_train() -> bool:
 	return energy() >= TRAIN_COST and data.tour == null
@@ -440,11 +561,15 @@ func train_week(good: bool) -> void :
 	save()
 
 func _skip_if_due() -> String:
-	if int(data.tIdx) < CAL.size() and data.tour == null and int(data.week) >= tourn_week():
-		var def: Dictionary = CAL[data.tIdx]
+	if int(data.tIdx) < cal().size() and data.tour == null and int(data.week) >= tourn_week():
+		var def: Dictionary = cal()[data.tIdx]
+		var locked: bool = not rank_ok(int(data.tIdx))
 		data.facts.skipped = int(data.facts.skipped) + 1
-		data.hist.append({"n": def.n, "t": def.t, "res": "No inscrito", "pts": 0})
+		data.hist.append({"n": def.n, "t": def.t, "res": "Sin ranking" if locked else "No inscrito", "pts": 0})
 		data.tIdx += 1
+		_recalc_pts()
+		if locked:
+			return " No cumples el ranking exigido en " + def.n + "."
 		return " No te inscribes en " + def.n + "."
 	return ""
 
@@ -465,17 +590,29 @@ func _record_match(win: bool) -> void :
 # Estado de un torneo del calendario para la ficha: texto y si se puede jugar ahora.
 func tourn_status(i: int) -> Dictionary:
 	if i < int(data.tIdx):
-		var h = data.hist[i] if i < data.hist.size() else null
-		return {"txt": (String(h.res) + (" · +" + str(int(h.pts)) + " pts" if int(h.pts) > 0 else "")) if h != null else "Jugado", "play": false, "past": true}
+		# El historial se enlaza por nombre de torneo, no por posición: un calendario distinto no reasigna resultados.
+		var h = null
+		for e in data.hist:
+			if String(e.get("n", "")) == String(cal()[i].n):
+				h = e
+		return {"txt": (String(h.res) + (" · +" + str(int(h.pts)) + " pts" if int(h.pts) > 0 else "")) if h != null else "Sin disputar", "play": false, "past": true}
 	if i == int(data.tIdx):
 		if data.tour != null:
 			return {"txt": "En juego", "play": true, "past": false}
+		var rq: int = rank_req(i)
+		if rq > 0 and not rank_ok(i):
+			var w0: int = week_of(i) - int(data.week)
+			var when: String = "" if w0 <= 0 else (" · falta 1 semana" if w0 == 1 else " · faltan " + str(w0) + " semanas")
+			return {"txt": "Bloqueado: necesitas top " + str(rq) + " (estás #" + str(my_rank()) + ")" + when, "play": false, "past": false, "locked": true}
 		if int(data.week) >= week_of(i):
 			if energy() >= tourn_cost(i):
 				return {"txt": "Esta semana: puedes inscribirte", "play": true, "past": false}
 			return {"txt": "Esta semana, pero te falta energía (necesitas " + str(tourn_cost(i)) + "%)", "play": false, "past": false}
 		var fw: int = week_of(i) - int(data.week)
 		return {"txt": "Falta 1 semana" if fw == 1 else "Faltan " + str(fw) + " semanas", "play": false, "past": false}
+	var rq2: int = rank_req(i)
+	if rq2 > 0 and not rank_ok(i):
+		return {"txt": "Requiere top " + str(rq2) + " (ahora #" + str(my_rank()) + ")", "play": false, "past": false, "locked": true}
 	return {"txt": "Pendiente", "play": false, "past": false}
 
 # Campeones y resultados propios de un torneo en temporadas anteriores (solo partidas reales).
@@ -486,3 +623,44 @@ func tourn_history(tname: String) -> Array:
 			out.append(e)
 	out.reverse()
 	return out
+
+
+# Pasa una partida antigua (calendario de 10, ranking de 25) a la escala de 1000 y al calendario nuevo.
+# Conserva puntos, temporada, estadísticas, historial y hechos. No actúa con un torneo en curso.
+# Antes de que el juego vuelva a guardar crea una copia única del guardado original (career.save.v2backup).
+const SAVE_BACKUP_V2: = "user://career.save.v2backup"
+func upgrade_to_v3() -> bool:
+	if is_v3() or data.is_empty() or data.get("tour", null) != null:
+		return false
+	var w: int = int(data.get("week", 1))
+	var ni: int = WEEKS2.size()
+	var played: Array = []
+	for e in data.get("hist", []):
+		played.append(String(e.get("n", "")))
+	for i in WEEKS2.size():
+		if WEEKS2[i] >= w and not played.has(String(CAL2[i].n)):
+			ni = i
+			break
+	if FileAccess.file_exists(SAVE_PATH) and not FileAccess.file_exists(SAVE_BACKUP_V2):
+		DirAccess.copy_absolute(SAVE_PATH, SAVE_BACKUP_V2)
+	data["cal"] = 2
+	for rv in data.get("pool", []):
+		rv["pts"] = rival_target(float(rv.r))
+	if not data.has("prev"):
+		# los puntos que ya tenia quedan como "carry" (se reduce a la mitad cada temporada); lo de esta temporada cuenta aparte
+		var sum_h: int = 0
+		var names: Array = []
+		for d2 in CAL2:
+			names.append(String(d2.n))
+		for h in data.get("hist", []):
+			if names.has(String(h.get("n", ""))):
+				sum_h += int(h.get("pts", 0))
+		data["carry"] = maxi(0, int(data.get("pts", 0)) - sum_h)
+		data["prev"] = {}
+	data["tIdx"] = ni
+	data["train_t"] = -1
+	_recalc_pts()
+	if data.has("facts"):
+		# el mejor ranking antiguo era sobre 25: se recalcula con la escala nueva y los puntos actuales
+		data.facts["best_rank"] = my_rank()
+	return true

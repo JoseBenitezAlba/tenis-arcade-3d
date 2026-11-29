@@ -77,7 +77,7 @@ func run():
 	# torneo sin energía no entra por main
 	m.queue_free();await process_frame
 	await boot()
-	m.career.data.week=Career.WEEKS[0];m.career.data.energy=3.0;m.career.data.tour=null
+	m.career.data.week=m.career.weeks()[0];m.career.data.energy=3.0;m.career.data.tour=null
 	m._on_career_match()
 	ck(m.career.data.tour==null and m.career.energy()==3.0,'sin energía no inscribe ni cobra')
 	m.career.data.energy=100.0

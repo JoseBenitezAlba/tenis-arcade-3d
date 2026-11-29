@@ -224,7 +224,7 @@ func _on_career_match() -> void :
 			return
 		career.pay_tournament()
 		career.start_tournament()
-	var def: Dictionary = Career.CAL[career.data.tour.idx]
+	var def: Dictionary = career.cal()[career.data.tour.idx]
 	var opp: Dictionary = career.current_opp()
 	var st: = career.standings()
 	var orank: = 1
@@ -382,8 +382,8 @@ func _on_training() -> void :
 		return
 	training_view = TrainingView.new()
 	var tidx: int = int(career.data.tour.idx) if career.data.tour != null else int(career.data.tIdx)
-	tidx = clampi(tidx, 0, Career.CAL.size() - 1)
-	var surf: String = Career.CAL[tidx].s
+	tidx = clampi(tidx, 0, career.cal().size() - 1)
+	var surf: String = career.cal()[tidx].s
 	training_view.setup({"surface": surf, "look": 1, "mode": menus.training_mode})
 	add_child(training_view)
 	training_view.quit_to_menu.connect(_on_training_quit)
