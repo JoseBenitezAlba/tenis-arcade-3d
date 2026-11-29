@@ -93,9 +93,9 @@ func _careertest() -> void :
 	var c: = Career.new()
 	c.new_career("Test")
 
-	for t in Career.CAL.size():
+	for t in c.cal().size():
 		c.start_tournament()
-		var T: Dictionary = Career.TIERS[Career.CAL[c.data.tIdx].t]
+		var T: Dictionary = Career.TIERS[c.cal()[c.data.tIdx].t]
 		for r in T.rounds:
 			var opp: Dictionary = c.current_opp()
 			if opp.is_empty():

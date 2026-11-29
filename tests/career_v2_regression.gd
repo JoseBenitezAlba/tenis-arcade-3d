@@ -8,19 +8,19 @@ func run():
 	# 1. Migración de un guardado v1 real (sin campos nuevos)
 	var c:=Career.new();c.new_career('Test')
 	var d=c.data.duplicate(true)
-	for k in ['week','energy','form','facts']:d.erase(k)
+	for k in ['week','energy','form','facts','cal']:d.erase(k)
 	d['v']=1;d['tIdx']=2;d['won']=5;d['lost']=1;d['free']=4
 	var f:=FileAccess.open(Career.SAVE_PATH,FileAccess.WRITE);f.store_string(JSON.stringify(d));f.close()
 	var m:=Career.load_saved()
 	ck(m!=null,'carga v1')
 	ck(int(m.data.v)==2,'v2 tras migrar')
 	ck(int(m.data.won)==5 and int(m.data.lost)==1 and int(m.data.free)==4,'conserva progreso')
-	ck(int(m.data.week)==Career.WEEKS[2],'semana del torneo actual')
+	ck(int(m.data.week)==Career.WEEKS[2] and m.is_v3() and int(m.data.tIdx)==4,'semana conservada y pasa a calendario nuevo en el torneo que toca')
 	ck(m.data.facts.champs.size()==0 and int(m.data.facts.finals)==0,'sin histórico inventado')
 	print('PASS migración v1 a v2')
 	# 2. Semanas, descanso (100 %) y entrenar
 	c=Career.new();c.new_career('Test')
-	ck(int(c.data.week)==1 or int(c.data.week)==Career.WEEKS[0] or true,'')
+	ck(int(c.data.week)==1 or int(c.data.week)==c.weeks()[0] or true,'')
 	c.data.week=1
 	ck(not c.at_tournament(),'semana 1 no es torneo')
 	ck(not c.can_enter(),'no inscribible antes')
@@ -36,7 +36,7 @@ func run():
 	ck(int(c.data.week)==3,'entrenar avanza semana')
 	print('PASS semanas, descanso y entrenamiento')
 	# 3. Bloqueo por energía en semana de torneo y salto
-	c.data.week=Career.WEEKS[0];c.data.energy=5.0
+	c.data.week=c.weeks()[0];c.data.energy=5.0
 	ck(c.at_tournament() and not c.can_enter(),'bloqueado sin energía')
 	var h0=c.data.hist.size()
 	c.rest_week()
@@ -45,23 +45,23 @@ func run():
 	print('PASS bloqueo y no inscrito')
 	# 4. Torneo completo: pago, victorias, hechos
 	c=Career.new();c.new_career('Test')
-	c.data.week=Career.WEEKS[0];c.data.energy=100.0
+	c.data.week=c.weeks()[0];c.data.energy=100.0
 	ck(c.can_enter(),'inscribible')
 	c.pay_tournament();c.start_tournament()
 	ck(c.energy()==100.0-c.tourn_cost(0),'coste de torneo')
 	var rank0:=c.my_rank()
-	var T=Career.TIERS[Career.CAL[0].t]
+	var T=Career.TIERS[c.cal()[0].t]
 	for i in T.rounds:c.on_career_end(true)
 	ck(c.data.tour==null and int(c.data.tIdx)==1,'torneo cerrado')
 	ck(int(c.data.titles)==1 and int(c.data.facts.titles_by_tier.get('C',0))==1,'título por tier')
 	ck(int(c.data.facts.best_streak)==T.rounds,'mejor racha')
 	ck(c.data.facts.champs.size()==1 and c.data.facts.champs[0].champ=='Test','campeón registrado')
 	ck(int(c.data.facts.best_rank)<=rank0,'mejor ranking')
-	ck(int(c.data.week)==Career.WEEKS[0]+1,'semana tras torneo')
+	ck(int(c.data.week)==c.weeks()[0]+1,'semana tras torneo')
 	print('PASS torneo completo y hechos')
 	# 5. Derrota: racha a 0, campeón es otro
 	c=Career.new();c.new_career('Test')
-	c.data.week=Career.WEEKS[0];c.pay_tournament();c.start_tournament()
+	c.data.week=c.weeks()[0];c.pay_tournament();c.start_tournament()
 	c.on_career_end(true);c.on_career_end(false)
 	ck(int(c.data.facts.streak)==0 and int(c.data.facts.best_streak)==1,'racha tras derrota')
 	ck(c.data.facts.champs[0].champ!='Test' and c.data.facts.champs[0].champ!='','campeón otro')
@@ -75,8 +75,8 @@ func run():
 	ck(g.speed>a.speed,'forma alta mejora')
 	print('PASS efecto en el jugador')
 	# 7. Fin de temporada reinicia semana
-	c.data.tIdx=Career.CAL.size();c.end_season()
-	ck(int(c.data.week)==Career.WEEKS[0] and c.energy()==100.0,'nueva temporada')
+	c.data.tIdx=c.cal().size();c.end_season()
+	ck(int(c.data.week)==c.weeks()[0] and c.energy()==100.0,'nueva temporada')
 	print('PASS temporada')
 	Career.delete_save()
 	quit(0)

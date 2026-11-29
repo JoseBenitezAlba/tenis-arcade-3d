@@ -45,6 +45,56 @@ static func _mat(color: Color) -> StandardMaterial3D:
 	m.rim_tint = 0.42
 	return m
 
+static var _fabric_cache: ImageTexture
+static var _strand_cache: ImageTexture
+
+# Tejido procedural propio (sin arte externo): trama fina + ruido suave. Valores cerca de 1 para
+# no oscurecer el color de la camiseta al promediarse en la distancia.
+static func fabric_texture() -> ImageTexture:
+	if _fabric_cache != null:
+		return _fabric_cache
+	var n: = 128
+	var img: = Image.create(n, n, true, Image.FORMAT_RGB8)
+	var rng: = RandomNumberGenerator.new()
+	rng.seed = 7141
+	for y in n:
+		for x in n:
+			var weave: = 0.5 + 0.5 * sin(float(x) * TAU / 4.0) * sin(float(y) * TAU / 4.0)
+			var warp: = 0.5 + 0.5 * sin(float(x + (y / 4) * 2) * TAU / 16.0)
+			var v: = 0.90 + 0.06 * weave + 0.03 * warp + rng.randf_range(-0.03, 0.03)
+			img.set_pixel(x, y, Color(v, v, v))
+	img.generate_mipmaps()
+	_fabric_cache = ImageTexture.create_from_image(img)
+	return _fabric_cache
+
+# Mechones: bandas verticales de brillo variable.
+static func strand_texture() -> ImageTexture:
+	if _strand_cache != null:
+		return _strand_cache
+	var n: = 128
+	var img: = Image.create(n, n, true, Image.FORMAT_RGB8)
+	var rng: = RandomNumberGenerator.new()
+	rng.seed = 9917
+	var col: = PackedFloat32Array()
+	for x in n:
+		col.append(rng.randf())
+	for y in n:
+		for x in n:
+			var c: float = lerpf(col[x], col[(x + 1) % n], 0.5)
+			var v: = 0.62 + 0.38 * c + 0.06 * sin(float(y) * 0.35 + col[x] * 6.0) + rng.randf_range(-0.03, 0.03)
+			v = clampf(v, 0.0, 1.0)
+			img.set_pixel(x, y, Color(v, v, v))
+	img.generate_mipmaps()
+	_strand_cache = ImageTexture.create_from_image(img)
+	return _strand_cache
+
+static func _tri(m: StandardMaterial3D, tex: Texture2D, scale: float) -> void:
+	m.albedo_texture = tex
+	m.uv1_triplanar = true
+	m.uv1_triplanar_sharpness = 4.0
+	m.uv1_scale = Vector3.ONE * scale
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
 static func _mat_kind(color: Color, kind: String) -> StandardMaterial3D:
 	var m: = StandardMaterial3D.new()
 	m.albedo_color = color
@@ -66,11 +116,13 @@ static func _mat_kind(color: Color, kind: String) -> StandardMaterial3D:
 			m.rim_enabled = true
 			m.rim = 0.34
 			m.rim_tint = 0.55
+			_tri(m, fabric_texture(), 9.0)
 		"pants":
 			m.roughness = 0.85
 			m.rim_enabled = true
 			m.rim = 0.30
 			m.rim_tint = 0.50
+			_tri(m, fabric_texture(), 9.0)
 		"belt":
 			m.roughness = 0.7
 			m.albedo_color = color.darkened(0.45)
@@ -80,6 +132,7 @@ static func _mat_kind(color: Color, kind: String) -> StandardMaterial3D:
 		"hair":
 			m.roughness = 0.42
 			m.metallic_specular = 0.75
+			_tri(m, strand_texture(), 14.0)
 			m.rim_enabled = true
 			m.rim = 0.26
 			m.rim_tint = 0.55
@@ -158,6 +211,8 @@ func _init(look: int, is_player0: bool) -> void :
 				_skin_bind[bone] = mesh.skin.get_bind_pose(index).affine_inverse()
 	_rebalance_arms()
 	_transplant_shorts()
+	_smooth_body_meshes()
+	_enhance_face()
 	_apply_look(pal)
 	_build_racket()
 	_build_closed_hand(Color(pal.skin))
@@ -240,6 +295,7 @@ func _apply_look(pal: Dictionary) -> void :
 
 				elif "skin_darker" in nm: col = Color(pal.skin).darkened(0.25);kind = "skin"
 				elif "eyebrows" in nm: col = Color(pal.hair);kind = "hair";n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				elif nm == "eye": col = Color(pal.skin).darkened(0.30);kind = "skin"
 				elif "eye" in nm or "white" in nm: continue
 				elif "skin" in nm: col = Color(pal.skin);kind = "skin"
 				elif "face" in nm: col = Color(pal.skin);kind = "face"
@@ -275,6 +331,145 @@ func _transplant_shorts() -> void :
 	skel.add_child(legs)
 	old.queue_free()
 	donor.queue_free()
+
+const SMOOTH_ANGLE_DEG: = 72.0
+
+# Solo arte: el modelo base viene con sombreado plano por caras (aspecto "cuadrado").
+# Suaviza normales entre vertices coincidentes cuya diferencia sea menor al limite;
+# las aristas vivas (cuello, cinturon, pliegues duros) se conservan. No toca posiciones,
+# huesos ni pesos, asi que la fisica, la animacion y las medidas de pies no cambian.
+func _smooth_body_meshes() -> void:
+	for mi in skel.find_children("*", "MeshInstance3D", true, false):
+		var m: = mi as MeshInstance3D
+		if m.skin == null or m.mesh == null:
+			continue
+		m.mesh = smooth_mesh(m.mesh, SMOOTH_ANGLE_DEG)
+
+# Cara: anade a la malla de la cabeza (misma piel de huesos, peso 1 al hueso Head) esclerotica,
+# iris, pupila, brillo y boca. Solo geometria nueva y materiales propios; no cambia huesos ni poses.
+static func _ellipsoid(c: Vector3, r: Vector3, seg: int, ring: int, bone: int, verts: PackedVector3Array, norms: PackedVector3Array, bones: PackedInt32Array, weights: PackedFloat32Array, idx: PackedInt32Array) -> void:
+	var base: = verts.size()
+	for j in range(ring + 1):
+		var th: = PI * float(j) / ring
+		for i in range(seg + 1):
+			var ph: = TAU * float(i) / seg
+			var d: = Vector3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph))
+			# eje del elipsoide: z hacia delante de la cara
+			var dir: = Vector3(d.x, d.z, d.y)
+			verts.append(c + Vector3(dir.x * r.x, dir.y * r.y, dir.z * r.z))
+			var nn: = Vector3(dir.x / r.x, dir.y / r.y, dir.z / r.z).normalized()
+			norms.append(nn)
+			bones.append_array(PackedInt32Array([bone, 0, 0, 0]))
+			weights.append_array(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
+	for j in range(ring):
+		for i in range(seg):
+			var a: = base + j * (seg + 1) + i
+			var b: = a + seg + 1
+			idx.append_array(PackedInt32Array([a, b, a + 1, a + 1, b, b + 1]))
+
+func _enhance_face() -> void:
+	var hm: = skel.get_node_or_null("Casual2_Head") as MeshInstance3D
+	if hm == null or hm.mesh == null:
+		return
+	var am: = hm.mesh as ArrayMesh
+	if am == null or am.get_surface_count() < 5:
+		return
+	var ea: Array = am.surface_get_arrays(4)
+	var ev: PackedVector3Array = ea[Mesh.ARRAY_VERTEX]
+	var eb: PackedInt32Array = ea[Mesh.ARRAY_BONES]
+	if ev.size() == 0 or eb.size() < 4:
+		return
+	var bone: int = eb[0]
+	var sides: = {-1: AABB(), 1: AABB()}
+	var seen: = {-1: false, 1: false}
+	for p in ev:
+		var sg: = -1 if p.x < 0.0 else 1
+		sides[sg] = AABB(p, Vector3.ZERO) if not seen[sg] else (sides[sg] as AABB).expand(p)
+		seen[sg] = true
+	# z de la superficie de la cara en el eje central a la altura de la boca
+	var skin_a: Array = am.surface_get_arrays(0)
+	var sv: PackedVector3Array = skin_a[Mesh.ARRAY_VERTEX]
+	var eye_y: float = (sides[1] as AABB).get_center().y
+	var mouth_y: = eye_y - 0.085
+	var mz: = -9.0
+	for p in sv:
+		if absf(p.x) < 0.02 and absf(p.y - mouth_y) < 0.012 and p.z > mz:
+			mz = p.z
+	if mz < 0.0:
+		return
+	var parts: Array = []
+	for key in ["sclera", "iris", "pupil", "glint", "mouth"]:
+		parts.append({"k": key, "v": PackedVector3Array(), "n": PackedVector3Array(), "b": PackedInt32Array(), "w": PackedFloat32Array(), "i": PackedInt32Array()})
+	for sg in [-1, 1]:
+		var bb: AABB = sides[sg]
+		var c: = bb.get_center()
+		var fz: = bb.position.z + bb.size.z
+		var ex: = c.x
+		var ey: = c.y
+		_ellipsoid(Vector3(ex, ey, fz - 0.0045), Vector3(0.0150, 0.0110, 0.0075), 14, 10, bone, parts[0].v, parts[0].n, parts[0].b, parts[0].w, parts[0].i)
+		_ellipsoid(Vector3(ex, ey - 0.0005, fz + 0.0010), Vector3(0.0072, 0.0072, 0.0042), 12, 8, bone, parts[1].v, parts[1].n, parts[1].b, parts[1].w, parts[1].i)
+		_ellipsoid(Vector3(ex, ey - 0.0005, fz + 0.0036), Vector3(0.0036, 0.0036, 0.0016), 10, 6, bone, parts[2].v, parts[2].n, parts[2].b, parts[2].w, parts[2].i)
+		_ellipsoid(Vector3(ex - 0.0030, ey + 0.0028, fz + 0.0046), Vector3(0.0016, 0.0016, 0.0010), 8, 5, bone, parts[3].v, parts[3].n, parts[3].b, parts[3].w, parts[3].i)
+	_ellipsoid(Vector3(0.0, mouth_y, mz - 0.0015), Vector3(0.0210, 0.0045, 0.0055), 14, 6, bone, parts[4].v, parts[4].n, parts[4].b, parts[4].w, parts[4].i)
+	var cols: = {"sclera": Color("#f1ece4"), "iris": Color("#4a3322"), "pupil": Color("#0d0b0a"), "glint": Color("#ffffff"), "mouth": Color("#5a2824")}
+	for pt in parts:
+		var arr: = []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = pt.v
+		arr[Mesh.ARRAY_NORMAL] = pt.n
+		arr[Mesh.ARRAY_BONES] = pt.b
+		arr[Mesh.ARRAY_WEIGHTS] = pt.w
+		arr[Mesh.ARRAY_INDEX] = pt.i
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var si: = am.get_surface_count() - 1
+		var m: = StandardMaterial3D.new()
+		m.albedo_color = cols[pt.k]
+		m.roughness = 0.25 if pt.k != "mouth" else 0.6
+		if pt.k == "sclera":
+			m.emission_enabled = true
+			m.emission = Color("#d9d4cc")
+			m.emission_energy_multiplier = 0.45
+		if pt.k == "glint":
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.resource_name = "face_extra_" + pt.k
+		am.surface_set_material(si, m)
+
+static func smooth_mesh(src: Mesh, max_deg: float) -> Mesh:
+	var am: = src as ArrayMesh
+	if am == null:
+		return src
+	var cos_lim: = cos(deg_to_rad(max_deg))
+	var out: = ArrayMesh.new()
+	for si in am.get_surface_count():
+		var arrays: Array = am.surface_get_arrays(si).duplicate(true)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var nrm = arrays[Mesh.ARRAY_NORMAL]
+		if nrm == null or verts.size() == 0 or am.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+			out.add_surface_from_arrays(am.surface_get_primitive_type(si), arrays)
+			out.surface_set_material(si, am.surface_get_material(si))
+			continue
+		var normals: PackedVector3Array = nrm
+		var groups: Dictionary = {}
+		for i in verts.size():
+			var v: = verts[i]
+			var key: = Vector3i(roundi(v.x * 2000.0), roundi(v.y * 2000.0), roundi(v.z * 2000.0))
+			if not groups.has(key):
+				groups[key] = PackedInt32Array()
+			groups[key].append(i)
+		var res: = PackedVector3Array()
+		res.resize(normals.size())
+		for key in groups:
+			var idx: PackedInt32Array = groups[key]
+			for i in idx:
+				var acc: = Vector3.ZERO
+				for j in idx:
+					if normals[i].dot(normals[j]) >= cos_lim:
+						acc += normals[j]
+				res[i] = acc.normalized() if acc.length() > 0.0001 else normals[i]
+		arrays[Mesh.ARRAY_NORMAL] = res
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		out.surface_set_material(si, am.surface_get_material(si))
+	return out
 
 static func _shorts_tapered(mesh_src: Mesh) -> ArrayMesh:
 
@@ -2878,6 +3073,17 @@ func _rebalance_arms() -> void:
 				var shift:Vector3=after.origin-before.origin
 				for ki in anim.track_get_key_count(ti):anim.track_set_key_value(ti,ki,anim.track_get_key_value(ti,ki)+shift)
 			lib.remove_animation(an);lib.add_animation(an,anim)
+
+# Coloca la mano de apoyo y su muneca sobre el esqueleto actual. Los retratos de menu no pasan por el bucle de partido,
+# y sin esto la muneca (cilindro de 1 m por defecto) y la mano abierta se quedaban en el origen, en el suelo.
+func snap_support_hand()->void:
+	if skel==null or _left_bridge==null or _open_left==null:return
+	skel.force_update_all_bone_transforms()
+	_update_left_bridge()
+	if not _closed_left.visible:
+		var left:int=skel.find_bone("Wrist_L")
+		_open_left.transform=_current_global_pose(left)*Transform3D(_skin_bind[left].basis.inverse(),Vector3.ZERO)
+		_open_left.position=_current_global_pose(left).origin
 
 func _update_left_bridge()->void:
 	var wrist:Vector3=_current_global_pose(skel.find_bone("Wrist_L")).origin

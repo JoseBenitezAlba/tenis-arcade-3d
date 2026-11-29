@@ -96,6 +96,9 @@ body {
 #mobile-guide strong {display:block;font-size:21px;margin-bottom:8px;}
 #mobile-guide p {margin:4px 0;}
 body.mobile #mobile-tools {display:block;}
+@media (orientation:landscape) {body.mobile #mobile-tools {top:6px;bottom:auto;left:0;right:0;text-align:center;} body.mobile #mobile-tools button {min-height:32px;padding:4px 10px;font-size:12px;opacity:.8;}}
+#mobile-tools {pointer-events:none;} #mobile-tools button {pointer-events:auto;}
+@media (orientation:portrait) {body.mobile::after {content:'';position:fixed;inset:0;z-index:7;background:#000000b3;}}
 @media (orientation:portrait) {body.mobile #mobile-guide {display:block;} body.mobile #mobile-tools {top:auto;bottom:max(24px,env(safe-area-inset-bottom));left:0;right:0;text-align:center;}}
 </style>
 		$GODOT_HEAD_INCLUDE
