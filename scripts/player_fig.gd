@@ -11,6 +11,8 @@ const MODELS: = [
 
 
 
+const REAL_MODEL: = "res://models/Real_1.glb"
+var _real := false
 const SHORTS_MODEL: = "res://models/Casual_Hoodie.glb"
 const LOOKS: = [
 	{"shirt": "#2b7cd3", "shorts": "#1c2833", "skin": "#b07850", "hair": "#3a2a18"}, 
@@ -172,7 +174,8 @@ static func _remap_library(lib: AnimationLibrary, skel: Skeleton3D) -> Animation
 
 func _init(look: int, is_player0: bool) -> void :
 	var pal: Dictionary = P0 if is_player0 else LOOKS[look % LOOKS.size()]
-	inst = (load(MODELS[0]) as PackedScene).instantiate()
+	_real = ResourceLoader.exists(REAL_MODEL)
+	inst = (load(REAL_MODEL if _real else MODELS[0]) as PackedScene).instantiate()
 	inst.scale = Vector3.ONE * CHAR_SCALE
 	add_child(inst)
 	skel = inst.find_child("Skeleton3D", true, false)
@@ -210,13 +213,17 @@ func _init(look: int, is_player0: bool) -> void :
 			if bone >= 0:
 				_skin_bind[bone] = mesh.skin.get_bind_pose(index).affine_inverse()
 	_rebalance_arms()
-	_transplant_shorts()
-	_smooth_body_meshes()
-	_enhance_face()
-	_apply_look(pal)
+	if not _real:
+		_transplant_shorts()
+		_smooth_body_meshes()
+		_enhance_face()
+		_apply_look(pal)
+	else:
+		_real_kit(pal)
 	_build_racket()
 	_build_closed_hand(Color(pal.skin))
-	_build_accessories(pal)
+	if not _real:
+		_build_accessories(pal)
 	_cache_foot_geometry()
 	_cache_head_clearance()
 
@@ -276,6 +283,28 @@ func _fix_ankles() -> void :
 		skel.set_bone_global_pose_override(kb, Transform3D(Basis(q) * kp.basis, kp.origin), 1.0, true)
 	skel.force_update_all_bone_transforms()
 
+
+# Equipacion de tenis en modo real: camiseta con el color del jugador y pantalon corto liso.
+func _real_kit(pal: Dictionary) -> void:
+	for mi in skel.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var m = mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if m == null:
+				continue
+			var nm: String = m.resource_name.to_lower()
+			if "casualsuit" in nm:
+				var d: StandardMaterial3D = m.duplicate()
+				d.albedo_color = Color(pal.shirt)
+				d.roughness = 0.85
+				mi.set_surface_override_material(i, d)
+			elif nm.ends_with("shorts"):
+				var d2: StandardMaterial3D = m.duplicate()
+				d2.albedo_texture = null
+				d2.albedo_color = Color(pal.shorts)
+				d2.roughness = 0.8
+				mi.set_surface_override_material(i, d2)
 
 func _apply_look(pal: Dictionary) -> void :
 	var stack: = [inst]
@@ -1529,7 +1558,7 @@ func _ground_final_pose(allow_lower: bool) -> void:
 		var correction: float = 0.004 + _pose_air - low
 		# No bajar al corredor cuando ambos pies estan en vuelo.
 		if not allow_lower:
-			correction = maxf(0.0, correction)
+			correction = maxf(-0.02 if _real else 0.0, correction)
 		position.y += clampf(correction, -0.45, 0.45)
 
 func _update_pose(e, dt: float) -> void:
@@ -2068,6 +2097,7 @@ func _place_racket(dt: float) -> void :
 	elif rk_show_delay > 0:
 		rk_show_delay -= 1
 	racket_node.visible = not racket_force_hidden and rk_show_delay <= 0
+	_real_grip()
 	if _wrist_bridge != null:
 		_wrist_bridge.visible = racket_node.visible
 		_wrist_band.visible = racket_node.visible
@@ -2146,7 +2176,88 @@ var _left_closed_basis: Basis
 var _closed_hand: Node3D
 var _wrist_bridge: MeshInstance3D
 var _wrist_band: MeshInstance3D
+# Modo realista: se conservan las manos reales del modelo; los nodos de la mano cartoon se crean vacios
+# para que el resto del codigo no cambie, y los dedos de la mano de la raqueta se cierran en _real_grip().
+func _build_real_hand_stubs() -> void:
+	# Mano real: los dedos apuntan a -X de la muneca y se curvan hacia -Z; el centro del puno
+	# (medido con tests/dump_hand.gd) esta en (-0.07, 0.075, -0.02), no en el del modelo antiguo.
+	# Eje del mango en diagonal sobre la palma (30% entre la direccion de los dedos y la fila de nudillos),
+	# centro del puno ajustado por minimos cuadrados a las articulaciones de los dedos curvados
+	# (tests/dump_hand2.gd).
+	_fist_center_hand = Vector3(-0.06, 0.088, -0.046)
+	var gy0: Vector3 = Vector3(-0.288, 0.378, -0.879).normalized()
+	var gz0: Vector3 = (Vector3(0, 0, 1) - gy0 * gy0.dot(Vector3(0, 0, 1))).normalized()
+	grip_basis = Basis(gy0.cross(gz0).normalized(), gy0, gz0).orthonormalized()
+	var fc_env: String = OS.get_environment("FIST_C")
+	var fa_env: String = OS.get_environment("FIST_AX")
+	if fc_env != "":
+		var q: PackedStringArray = fc_env.split(",")
+		_fist_center_hand = Vector3(float(q[0]), float(q[1]), float(q[2]))
+	if fa_env != "":
+		var w: PackedStringArray = fa_env.split(",")
+		var gy: Vector3 = Vector3(float(w[0]), float(w[1]), float(w[2])).normalized()
+		var gz: Vector3 = (Vector3(0, 0, 1) - gy * gy.dot(Vector3(0, 0, 1))).normalized()
+		grip_basis = Basis(gy.cross(gz).normalized(), gy, gz).orthonormalized()
+	_closed_hand = Node3D.new()
+	racket_node.add_child(_closed_hand)
+	_closed_left = Node3D.new(); skel.add_child(_closed_left); _closed_left.visible = false
+	_open_left = Node3D.new(); skel.add_child(_open_left)
+	_wrist_bridge = MeshInstance3D.new(); racket_node.get_parent().add_child(_wrist_bridge)
+	_wrist_band = MeshInstance3D.new(); racket_node.get_parent().add_child(_wrist_band)
+	_left_bridge = MeshInstance3D.new(); skel.add_child(_left_bridge)
+
+static func _curl_axis() -> Vector3:
+	var v: String = OS.get_environment("CURL_AXIS")
+	if v == "":
+		return Vector3(0, -1, 0)
+	var p: PackedStringArray = v.split(",")
+	return Vector3(float(p[0]), float(p[1]), float(p[2]))
+
+func _real_grip() -> void:
+	if not _real or racket_hand_idx < 0 or OS.get_environment("REAL_GRIP") == "0":
+		return
+	var curl: float = float(OS.get_environment("CURL_ANG")) if OS.get_environment("CURL_ANG") != "" else 1.1
+	var k: float = 1.0 if racket_node != null and racket_node.visible else 0.0
+	var axis: Vector3 = _curl_axis()
+	skel.force_update_all_bone_transforms()
+	var chains: Array = []
+	for f in ["Index", "Middle", "Ring", "Pinky"]:
+		chains.append(["%s1_R" % f, "%s2_R" % f, "%s3_R" % f])
+	chains.append(["Thumb1_R", "Thumb2_R", "Thumb3_R"])
+	var kl: float = 1.0 if _closed_left != null and _closed_left.visible else 0.0
+	for f in ["Index", "Middle", "Ring", "Pinky"]:
+		chains.append(["%s1_L" % f, "%s2_L" % f, "%s3_L" % f])
+	chains.append(["Thumb1_L", "Thumb2_L", "Thumb3_L"])
+	for ch in chains:
+		var is_thumb: bool = ch[0].begins_with("Thumb")
+		var amount: float = curl * 0.5 if is_thumb else curl
+		for nm in ch:
+			var bi: int = skel.find_bone(nm)
+			if bi < 0:
+				continue
+			var par: int = skel.get_bone_parent(bi)
+			var rest: Transform3D = skel.get_bone_rest(bi)
+			var kk: float = kl if nm.ends_with("_L") else k
+			var ax2: Vector3 = axis
+			var am2: float = amount
+			if is_thumb and nm.ends_with("_R") and OS.get_environment("THUMB_AX") == "":
+				# Pulgar de la mano de la raqueta: cruza por delante del mango (ajuste medido con tests/grip_finger_metrics.gd).
+				ax2 = Vector3(0, 0, -1)
+				am2 = 1.2 if nm.begins_with("Thumb1") else (0.0 if nm.begins_with("Thumb2") else 0.5)
+			if is_thumb and OS.get_environment("THUMB_AX") != "":
+				var tp: PackedStringArray = OS.get_environment("THUMB_AX").split(",")
+				ax2 = Vector3(float(tp[0]), float(tp[1]), float(tp[2])); am2 = float(tp[3])
+				if nm.begins_with("Thumb2") and tp.size() > 4: am2 = float(tp[4])
+				if nm.begins_with("Thumb3") and tp.size() > 5: am2 = float(tp[5])
+			var local: Transform3D = Transform3D(Basis(rest.basis.get_rotation_quaternion() * Quaternion(ax2, am2 * kk)), rest.origin)
+			var g: Transform3D = skel.get_bone_global_pose(par) * local
+			skel.set_bone_global_pose_override(bi, g, 1.0, true)
+			skel.force_update_all_bone_transforms()
+
 func _build_closed_hand(skin_color: Color) -> void:
+	if _real:
+		_build_real_hand_stubs()
+		return
 	for mi in skel.find_children("*", "MeshInstance3D", true, false):
 		var am: ArrayMesh = mi.mesh as ArrayMesh
 		if am == null or mi.skin == null:
@@ -2836,7 +2947,7 @@ func _articulated_ground(e, dt: float) -> void:
 					var hip_c:int=skel.find_bone("UpperLeg_"+side)
 					var knee_c:int=skel.find_bone("LowerLeg_"+side)
 					var foot_c:int=skel.find_bone("Foot_"+side)
-					var lmax:float=_skin_bind[hip_c].origin.distance_to(_skin_bind[knee_c].origin)+_skin_bind[knee_c].origin.distance_to(_skin_bind[foot_c].origin)-0.008+0.13
+					var lmax:float=_skin_bind[hip_c].origin.distance_to(_skin_bind[knee_c].origin)+_skin_bind[knee_c].origin.distance_to(_skin_bind[foot_c].origin)-0.008+(0.12 if _real else 0.13)
 					var hp:Vector3=_current_global_pose(hip_c).origin
 					if (hp+shift_direction*amount).distance_to(feet[side].origin)>lmax:
 						var lo_f:float=0.0
@@ -2897,17 +3008,48 @@ func _articulated_ground(e, dt: float) -> void:
 		_left_closed_basis=Basis(x,shaft,z)
 		# Mirrored fist's wrist lies to the palm side of its centre.
 		var wrist_offset:Vector3=_left_closed_basis*Vector3(0.065,0,-0.012)/CHAR_SCALE
-		_contact_arm("L",center+wrist_offset,_current_global_pose(skel.find_bone("LowerArm_L")).origin,clampf(weight*2.0,0.0,1.0))
+		# Contacto muy alto con revés a dos manos (bola >2.15 m): la mano izquierda se suelta, como en un overhead real.
+		var left_release:bool=_real and visual_contact.y>2.15
+		# Suelta y recupera de forma continua (~0.12 s), sin saltos de la muneca.
+		var left_target:float=0.0 if left_release else clampf(weight*2.0,0.0,1.0)
+		if left_release:_left_recovering=true
+		if _left_recovering:
+			_left_hold=move_toward(_left_hold,left_target,dt*8.0)
+			if not left_release and absf(_left_hold-left_target)<0.001:_left_recovering=false
+		elif _real and not stroke and approach_active and left_target>_left_hold:
+			# Antes del golpe, la mano izquierda llega al mango de forma continua y alcanza el agarre al contactar.
+			var left_t_left:float=maxf(approach_time-0.02,dt)
+			_left_hold=minf(left_target,_left_hold+(left_target-_left_hold)*minf(1.0,dt/left_t_left))
+		else:_left_hold=left_target
+		_contact_arm("L",center+wrist_offset,_current_global_pose(skel.find_bone("LowerArm_L")).origin,_left_hold)
 		var lp:Transform3D=_current_global_pose(left)
 		var actual_center:Vector3=lp.origin-wrist_offset
 		_closed_left.transform=Transform3D(_left_closed_basis.scaled(Vector3(-1,1,1)/CHAR_SCALE),actual_center)
-		_closed_left.visible=actual_center.distance_to(center)*CHAR_SCALE<0.003
+		_closed_left.visible=(not left_release) and _left_hold>0.999 and actual_center.distance_to(center)*CHAR_SCALE<0.003
 		_open_left.visible=not _closed_left.visible
 		for lm in _left_open_meshes:lm.visible=false
 
+	_lift_feet_above_floor()
 	for bi in _pose_overrides: skel.set_bone_global_pose_override(bi,_pose_overrides[bi],1.0,true)
 	skel.force_update_all_bone_transforms()
 	_place_racket(dt)
+
+# Ningun punto de la suela puede quedar bajo el suelo: si el ajuste de
+# contacto hunde un pie, subirlo (la pierna solo se acorta, siempre alcanzable).
+func _lift_feet_above_floor()->void:
+	if not _real:return
+	for side in ["L","R"]:
+		var hip:int=skel.find_bone("UpperLeg_"+side)
+		var knee:int=skel.find_bone("LowerLeg_"+side)
+		var foot:int=skel.find_bone("Foot_"+side)
+		if not _foot_points.has(foot):continue
+		var fp:Transform3D=_current_global_pose(foot)
+		var low:float=INF
+		for point in _foot_points[foot]:low=minf(low,(skel.global_transform*fp*point).y)
+		if low>=0.004-0.0005:continue
+		var goal:Vector3=fp.origin+skel.global_transform.basis.inverse()*Vector3(0,0.004-low,0)
+		_contact_limb(hip,knee,foot,goal,_current_global_pose(knee).origin)
+		if _pose_overrides.has(foot):_pose_overrides[foot].basis=fp.basis
 
 func _replant_feet(feet: Dictionary) -> void:
 	for side in ["L","R"]:
@@ -2928,16 +3070,17 @@ func _replant_feet(feet: Dictionary) -> void:
 			for pt in _foot_points[foot]:
 				if pt.y>min_y+0.02:continue
 				var dd:float=Vector2(pt.x,pt.z).length()
-				if dd>toe_d:toe_d=dd;toe_local=pt
+				if dd>toe_d and (not _real or dd<=0.04):toe_d=dd;toe_local=pt
 			var toe:Vector3=feet[side]*toe_local
 			var v:Vector3=ankle_goal-toe
 			var axis:Vector3=fbasis.x.normalized()
 			var sg:float=1.0
 			if hip_pos.distance_to(toe+Basis(axis,-0.1)*v)<hip_pos.distance_to(toe+Basis(axis,0.1)*v):sg=-1.0
-			var theta:float=0.9
+			var tmax:float=1.5 if _real else 0.9
+			var theta:float=tmax
 			if hip_pos.distance_to(toe+Basis(axis,sg*0.9)*v)<=leg_max:
 				var lo:float=0.0
-				var hi:float=0.9
+				var hi:float=tmax
 				for _it in 8:
 					var mid:float=(lo+hi)*0.5
 					if hip_pos.distance_to(toe+Basis(axis,sg*mid)*v)<=leg_max:hi=mid
@@ -2998,6 +3141,20 @@ static func _fit_twohand_axes() -> Array:
 
 # Reversible proportional experiment: move elbows/wrists with their skin,
 # never stretch a solved limb separately from its rendered mesh.
+# Modo real: las animaciones traen posiciones de hueso con las proporciones de Casual.
+# Se conservan solo las de la cadera/raiz; el resto usa las longitudes del esqueleto real.
+func _strip_bone_positions() -> void:
+	for libname in ap.get_animation_library_list():
+		var lib:AnimationLibrary=ap.get_animation_library(libname)
+		for an in lib.get_animation_list():
+			var anim:Animation=lib.get_animation(an)
+			for ti in range(anim.get_track_count()-1,-1,-1):
+				if anim.track_get_type(ti)!=Animation.TYPE_POSITION_3D:continue
+				var path:String=str(anim.track_get_path(ti))
+				var bone:String=path.get_slice(":",1) if ":" in path else path
+				if bone in ["Hips","Body","Root","root"]:continue
+				anim.remove_track(ti)
+
 func _rebalance_arms() -> void:
 	var old:Dictionary=_skin_bind.duplicate(true)
 	var segment_scale:Dictionary={}
@@ -3073,6 +3230,7 @@ func _rebalance_arms() -> void:
 				var shift:Vector3=after.origin-before.origin
 				for ki in anim.track_get_key_count(ti):anim.track_set_key_value(ti,ki,anim.track_get_key_value(ti,ki)+shift)
 			lib.remove_animation(an);lib.add_animation(an,anim)
+	if _real:_strip_bone_positions()
 
 # Coloca la mano de apoyo y su muneca sobre el esqueleto actual. Los retratos de menu no pasan por el bucle de partido,
 # y sin esto la muneca (cilindro de 1 m por defecto) y la mano abierta se quedaban en el origen, en el suelo.
@@ -3181,6 +3339,8 @@ func _fit_serve_contact(e,dt:float)->void:
 
 var serve_contact_preview:Vector3=Vector3.ZERO
 var _serve_reach_lift:float=0.0
+var _left_hold:float=1.0
+var _left_recovering:bool=false
 func _prepare_serve_reach(e)->void:
 	var preparing:bool=serve_toss>=0.0
 	var hitting:bool=e.kind in ["serve","smash"] and e.swing>0.0
@@ -3202,7 +3362,7 @@ func _prepare_serve_reach(e)->void:
 	shoulder.y+=0.004+_pose_air-low
 	var horizontal:float=Vector2(target.x-shoulder.x,target.z-shoulder.z).length_squared()
 	var needed:float=maxf(0.0,target.y-shoulder.y-sqrt(maxf(0.0,reach*reach-horizontal)))
-	_serve_reach_lift=minf(0.24,needed)*envelope
+	_serve_reach_lift=minf(0.40 if _real else 0.24,needed)*envelope
 	_pose_air+=_serve_reach_lift
 
 # Replays store the final pose, not enough simulation fields to improvise it.
