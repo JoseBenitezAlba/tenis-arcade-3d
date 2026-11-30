@@ -35,3 +35,16 @@ Las voleas usan tomas dedicadas del mismo dataset:
 (2.1-3.7 s), retargeteadas con la misma tecnica. Ambas animaciones
 derivadas conservan CC BY-SA 3.0; no cambian la licencia de las tomas
 ni su atribucion.
+
+## Personaje realista (models/Real_1.glb)
+
+El modelo se genera con **MakeHuman** (add-on MPFB2 para Blender, MakeHuman
+Community, https://www.makehumancommunity.org). El cuerpo, la piel
+`young_caucasian_male`, la ropa `male_casualsuit06` y `shoes02` y el pelo
+`short02` son recursos del pack de sistema de MakeHuman, publicados como
+**CC0 1.0** (dominio publico); no exigen atribucion, se citan por cortesia.
+El pantalon corto se deriva de la malla de `male_casualsuit06`. Las texturas
+de normales y rugosidad se hornean con Blender. El esqueleto reutiliza los
+nombres y la jerarquia de huesos del personaje actual del juego; no se
+incluye ninguna malla de otro origen. La receta esta en
+`art_pipeline/personaje_realista/`.
