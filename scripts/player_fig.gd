@@ -1129,6 +1129,9 @@ var _reposition_from: Vector3
 var _reposition_arc: bool = false
 var _reposition_mid: Vector3
 var _reposition_velocity: Vector3
+var _reposition_run: bool = false
+var _repo_dir_cand: String = ""
+var _repo_dir_age: float = 9.0
 const REPOSITION_TIME: float = 0.42
 
 
@@ -1581,6 +1584,13 @@ func _update_pose(e, dt: float) -> void:
 			if sx == 0.0:
 				sx = 1.0
 			_reposition_mid = Vector3(sx * 5.9, FOOT_LIFT, 11.885)
+		# Toda la reposicion corre o camina segun su velocidad punta (el
+		# smoothstep llega a 1,5*mvd/duracion): decidir a mitad dejaba un
+		# parpadeo Walk->Run de 1-2 frames al arrancar cada desplazamiento.
+		# El cruce de lado (arco) se queda caminando como hasta ahora.
+		_reposition_run = not _reposition_arc and 1.5 * mvd / _reposition_duration > 2.8
+		_repo_dir_cand = ""
+		_repo_dir_age = 9.0
 	# Nunca retrasar un golpe ni mantener su figura lejos del contacto.
 	if e.swing > 0.0 or serve_toss >= 0.0:
 		repositioning = false
@@ -1737,15 +1747,26 @@ func _update_pose(e, dt: float) -> void:
 		# tau=0 y teleportaba los pies) e histeresis de velocidad Walk/Run
 		# (el umbral unico de 2.8 oscilaba entre frames al frenar el lerp).
 		var v: Vector3 = _reposition_velocity
-		var run_sp: bool = eff_sp > 2.8 or (eff_sp > 2.2 and state in ["Run", "Run_Left", "Run_Right", "Run_Back"])
+		# La familia (Walk o Run) queda fijada al arrancar la reposicion;
+		# aqui solo puede cambiar el eje de carrera, y solo si el eje nuevo
+		# aguanta unos frames: el objetivo de la sim se mueve y la regla
+		# de 1,15 basculaba entre Run_Left/Run_Back a mitad de trayecto.
 		var clip: String = "Walk"
-		if run_sp:
-			clip = "Run"
+		if _reposition_run:
+			var cand: String = "Run"
 			if absf(v.x) > absf(v.z) * 1.15:
-				clip = "Run_Left" if (v.x > 0.0) == e.near else "Run_Right"
+				cand = "Run_Left" if (v.x > 0.0) == e.near else "Run_Right"
 			elif (v.z < 0.0) == e.near:
-				clip = "Run_Back"
-		_play_gait(clip, clampf(eff_sp / (1.45 if clip == "Walk" else (3.38 if clip == "Run_Back" else 3.34)), 0.15, 2.5))
+				cand = "Run_Back"
+			if cand != _repo_dir_cand:
+				_repo_dir_cand = cand
+				_repo_dir_age = 0.0
+			_repo_dir_age += dt
+			if state in ["Run", "Run_Left", "Run_Right", "Run_Back"]:
+				clip = state if _repo_dir_age < 0.08 else cand
+			else:
+				clip = cand
+		_play_gait(clip, clampf(target_sp / (1.45 if clip == "Walk" else (3.38 if clip == "Run_Back" else 3.34)), 0.15, 2.5))
 		_place_racket(dt)
 		return
 	if serve_ready and e.swing <= 0.0:
