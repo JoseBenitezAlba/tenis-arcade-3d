@@ -35,3 +35,16 @@ Las voleas usan tomas dedicadas del mismo dataset:
 (2.1-3.7 s), retargeteadas con la misma tecnica. Ambas animaciones
 derivadas conservan CC BY-SA 3.0; no cambian la licencia de las tomas
 ni su atribucion.
+
+## Texturas de pista y cielo (Poly Haven)
+
+La textura de tierra de la pista de arcilla (albedo, normal y rugosidad) y el
+cielo diurno en HDR derivan de assets de **Poly Haven** (https://polyhaven.com),
+publicados bajo **CC0** (dominio público, https://polyhaven.com/license):
+
+- `baseball_playground` (textura) — base del albedo/normal/rugosidad de la
+  arcilla, teñida al tono de la pista.
+- `kloofendal_43d_clear_puresky` (HDRI) — cielo diurno, con el brillo del sol
+  limitado para el tonemapping del juego.
+
+CC0 no exige atribución; se anota aquí como referencia.
