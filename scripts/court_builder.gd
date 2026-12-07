@@ -570,7 +570,9 @@ static func build(surface: String, day_v = false) -> Node3D:
 	var skym: = ProceduralSkyMaterial.new()
 	if tod == 0:
 		var pano: = PanoramaSkyMaterial.new()
-		pano.panorama = TexGen.sky_panorama()
+		# Cielo real (Poly Haven CC0); si no carga, queda el procedural de antes.
+		var cielo: Texture2D = TexGen.cielo_dia()
+		pano.panorama = cielo if cielo != null else TexGen.sky_panorama()
 		sky.sky_material = pano
 	elif tod == 2:
 		skym.sky_top_color = Color("#5a6ab0")
@@ -583,6 +585,10 @@ static func build(surface: String, day_v = false) -> Node3D:
 		pano_n.panorama = TexGen.night_sky_panorama()
 		sky.sky_material = pano_n
 	e.sky = sky
+	if tod == 0:
+		# El sol del HDRI queda detrás de la cámara de TV, alineado con el sol
+		# direccional; así no quema el encuadre habitual de partido.
+		e.sky_rotation = Vector3(0.0, PI / 2.0, 0.0)
 	e.background_mode = Environment.BG_SKY
 	if tod == 1:
 		# Noche de verdad: ambiente bajo para que las gradas caigan en penumbra
@@ -593,7 +599,7 @@ static func build(surface: String, day_v = false) -> Node3D:
 		e.ambient_light_energy = 0.90
 	else:
 		e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		e.ambient_light_energy = (0.58 if surface == "clay" else 0.42) if tod == 0 else 0.95
+		e.ambient_light_energy = (0.72 if surface == "clay" else 0.42) if tod == 0 else 0.95
 	# ACES mantiene los focos y las líneas blancas sin quemar los colores.
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
 	e.tonemap_exposure = (1.02 if tod == 0 else (1.10 if tod == 2 else 1.12))
@@ -636,7 +642,7 @@ static func build(surface: String, day_v = false) -> Node3D:
 	sun.light_energy = 0.95 if tod == 0 else (1.25 if tod == 2 else 0.40)
 	sun.light_color = Color("#fff4e0") if tod == 0 else (Color("#ffc98a") if tod == 2 else Color("#8fb4ff"))
 	sun.shadow_enabled = tod != 1
-	sun.shadow_opacity = 0.32
+	sun.shadow_opacity = 0.40
 	sun.shadow_blur = 1.15
 	sun.light_angular_distance = 1.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
