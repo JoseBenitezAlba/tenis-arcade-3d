@@ -238,6 +238,7 @@ func build() -> void :
 			mmc.set_instance_transform(i, zero_t)
 		elif not cap_ok[i]:
 			mmc.set_instance_transform(i, zero_t)
+	CourtBuilder.merge_static_boxes(self)
 
 func _add_person(p0: Vector3, rot: Basis, r: int, c: int, org: Vector3, rng: RandomNumberGenerator, extra: bool = false) -> void :
 	var p: Vector3 = p0

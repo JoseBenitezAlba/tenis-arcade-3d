@@ -20,6 +20,85 @@ static func _box(sx: float, sy: float, sz: float, mat: Material) -> MeshInstance
 
 
 
+
+# Junta los MeshInstance3D de BoxMesh con material plano en una malla por
+# material: cientos de draw calls menos en el renderer de compatibilidad
+# (web/movil). Solo piezas estaticas, sin textura ni transparencia.
+static func merge_static_boxes(root: Node3D) -> int:
+	var buckets: = {}
+	var doomed: Array[MeshInstance3D] = []
+	var stack: Array = [root]
+	while stack.size() > 0:
+		var n: Node = stack.pop_back()
+		for ch in n.get_children():
+			stack.append(ch)
+		if n == root or not (n is MeshInstance3D):
+			continue
+		var mi: = n as MeshInstance3D
+		if not (mi.mesh is BoxMesh):
+			continue
+		if mi.get_script() != null or mi.material_override != null:
+			continue
+		var mat: = (mi.mesh as BoxMesh).material
+		if not (mat is StandardMaterial3D):
+			continue
+		if mat.albedo_texture != null or mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			continue
+		if mat.emission_enabled or mat.metallic != 0.0 or mat.shading_mode != BaseMaterial3D.SHADING_MODE_PER_PIXEL:
+			continue
+		var anc: Node = mi.get_parent()
+		var skip: = false
+		while anc != null and anc != root:
+			if anc is Skeleton3D or anc is BoneAttachment3D or anc.get_script() != null:
+				skip = true
+				break
+			anc = anc.get_parent()
+		if skip:
+			continue
+		var key: String = mat.albedo_color.to_html() + "|" + str(mat.roughness) + "|" + str(mi.cast_shadow) + "|" + str(mi.layers)
+		if not buckets.has(key):
+			buckets[key] = {"mat": mat, "shadow": mi.cast_shadow, "layers": mi.layers, "verts": [], "norms": [], "idx": []}
+		var b: Dictionary = buckets[key]
+		var rel: Transform3D = mi.transform
+		var p: Node = mi.get_parent()
+		while p != null and p != root:
+			rel = (p as Node3D).transform * rel
+			p = p.get_parent()
+		var arrays: Array = (mi.mesh as BoxMesh).get_mesh_arrays()
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var base: int = (b.verts as Array).size()
+		var nb: Basis = rel.basis
+		for i in verts.size():
+			(b.verts as Array).append(rel * verts[i])
+			(b.norms as Array).append((nb * norms[i]).normalized())
+		for i in idx.size():
+			(b.idx as Array).append(base + idx[i])
+		doomed.append(mi)
+	var merged: int = 0
+	for key in buckets:
+		var b: Dictionary = buckets[key]
+		var am: = ArrayMesh.new()
+		var arr: Array = []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = PackedVector3Array(b.verts)
+		arr[Mesh.ARRAY_NORMAL] = PackedVector3Array(b.norms)
+		arr[Mesh.ARRAY_INDEX] = PackedInt32Array(b.idx)
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		am.surface_set_material(0, b.mat)
+		var out: = MeshInstance3D.new()
+		out.mesh = am
+		out.cast_shadow = b.shadow
+		out.layers = b.layers
+		out.name = "MergedBoxes"
+		root.add_child(out)
+		merged += 1
+	for mi in doomed:
+		mi.get_parent().remove_child(mi)
+		mi.free()
+	return merged
+
 static func _fbx_figure(model: String, shirt: Color, pants: Color, skin: Color, anim: String, hair: = Color("#3a2a18"), head_scale: = 1.0, seek_rng: = true) -> Node3D:
 	var ps: PackedScene = null
 	if ResourceLoader.exists(model):
@@ -645,7 +724,7 @@ static func build(surface: String, day_v = false) -> Node3D:
 	sun.shadow_opacity = 0.40
 	sun.shadow_blur = 1.15
 	sun.light_angular_distance = 1.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_max_distance = 60.0
 	sun.shadow_bias = 0.03
@@ -847,6 +926,7 @@ static func build(surface: String, day_v = false) -> Node3D:
 			var bounds: AABB = node.mesh.get_aabb()
 			if node.position.y > 4.0 or bounds.size.y > 4.0 or bounds.size.x > 15.0 or bounds.size.z > 15.0:
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	merge_static_boxes(root)
 	return root
 
 
