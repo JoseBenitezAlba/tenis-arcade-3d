@@ -1399,6 +1399,7 @@ func _physics_process(dt: float) -> void :
 	if fill_light != null:
 		var fgoal: float = (0.95 if closeup else 0.0) if night_mode else 0.0
 		fill_light.light_energy = lerpf(fill_light.light_energy, fgoal, minf(1.0, dt * 4.0))
+		fill_light.visible = fill_light.light_energy > 0.01
 		fill_light.global_transform = Transform3D(cam.global_transform.basis, cam.global_position)
 
 
