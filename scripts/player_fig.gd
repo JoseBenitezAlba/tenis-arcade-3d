@@ -1194,6 +1194,12 @@ var _prev_swing_for_exit:float=0.0
 var _ground_miss_pose:Dictionary={}
 var _ground_miss_age:float=9.0
 const GAIT_CLIPS:Array[String]=["Walk","Run","Run_Back","Run_Left","Run_Right"]
+# Velocidad natural medida de cada clip de marcha (m/s a speed_scale 1,0):
+# velocidad del pie en mitad del apoyo, promedio de ambos pies
+# (probe local de zancada). El ritmo sale de velocidad_del_suelo / natural
+# para que los pies acompanen al cuerpo a cualquier velocidad.
+# Antes: 1,45/3,34/3,38 (medidos de un solo pie; 12-17% desviados).
+const GAIT_NATURAL_MPS:Dictionary={"Walk":1.62,"Run":3.90,"Run_Left":3.90,"Run_Right":3.90,"Run_Back":3.66}
 # Apoyos medidos de cada clip (fracción del ciclo en que empieza el apoyo de
 # cada pie): la fase se conserva al cambiar de clip para no reiniciar la
 # zancada en tau=0 ni saltar de pie de apoyo. Ver gait_phase_probe.gd.
@@ -1766,7 +1772,8 @@ func _update_pose(e, dt: float) -> void:
 				clip = state if _repo_dir_age < 0.08 else cand
 			else:
 				clip = cand
-		_play_gait(clip, clampf(target_sp / (1.45 if clip == "Walk" else (3.38 if clip == "Run_Back" else 3.34)), 0.15, 2.5))
+		_play_gait(clip, clampf(target_sp / GAIT_NATURAL_MPS[clip], 0.15, 2.5))
+		_rally_carry_arms(e, dt)
 		_place_racket(dt)
 		return
 	if serve_ready and e.swing <= 0.0:
@@ -1899,7 +1906,7 @@ func _update_pose(e, dt: float) -> void:
 		if rc != _run_dir:
 			_run_dir = rc
 			_run_dir_age = 0.0
-		var rspd: float = clampf(eff_sp / (3.38 if rc == "Run_Back" else 3.34), 0.15, 2.5)
+		var rspd: float = clampf(eff_sp / GAIT_NATURAL_MPS[rc], 0.15, 2.5)
 		if rc != state and state in GAIT_CLIPS:
 			if _pending_gait != rc:
 				_pending_gait = rc
@@ -1922,7 +1929,7 @@ func _update_pose(e, dt: float) -> void:
 			var cap: float = lerpf(0.12, 0.45, clampf(1.0 - (off - 25.0) / 55.0, 0.0, 1.0))
 			# Patinar es peor que un cambio algo brusco: si el clip actual ya no
 			# alcanza la velocidad de avance (pies arrastrando), cambiar ya.
-			var stride_now: float = (1.45 if state == "Walk" else (3.38 if state == "Run_Back" else 3.34)) * absf(ap.speed_scale)
+			var stride_now: float = GAIT_NATURAL_MPS[state] * absf(ap.speed_scale)
 			var slide: float = eff_sp - stride_now
 			if (mism <= maxf(0.22, _pending_best * 1.15) and _pending_age >= 0.12 or _pending_age >= cap) or slide > 1.2:
 				_play_gait(rc, rspd)
@@ -1934,13 +1941,13 @@ func _update_pose(e, dt: float) -> void:
 			_play_gait(rc, rspd)
 	elif eff_sp > 0.9 and absf(gait_velocity.x) > absf(gait_velocity.z) * 1.15:
 		_run_dir = ""
-		_play_gait("Run_Left" if gait_velocity.x > 0.0 else "Run_Right", clampf(eff_sp / 3.34, 0.15, 2.5))
+		_play_gait("Run_Left" if gait_velocity.x > 0.0 else "Run_Right", clampf(eff_sp / GAIT_NATURAL_MPS["Run"], 0.15, 2.5))
 	elif eff_sp > 1.6 and gait_velocity.z < 0.0 and absf(gait_velocity.z) > absf(gait_velocity.x) * 0.7:
 		_run_dir = ""
-		_play_gait("Run_Back", clampf(eff_sp / 3.38, 0.15, 2.5))
+		_play_gait("Run_Back", clampf(eff_sp / GAIT_NATURAL_MPS["Run_Back"], 0.15, 2.5))
 	elif eff_sp > 0.4:
 		_run_dir = ""
-		_play_gait("Walk", clampf(eff_sp / 1.45, 0.15, 2.0))
+		_play_gait("Walk", clampf(eff_sp / GAIT_NATURAL_MPS["Walk"], 0.15, 2.0))
 	else:
 		_run_dir = ""
 		_play("Idle_Sword")
@@ -1967,6 +1974,7 @@ func _update_pose(e, dt: float) -> void:
 		var land: float = exp(-pow((sph - 0.86) / 0.11, 2.0)) * 0.85
 		_serve_knees(load + land)
 		_bend_torso(0.05 * load + 0.10 * land)
+	_rally_carry_arms(e, dt)
 	_apply_gaze()
 	_rk_rest(dt)
 	if state in CELEB_ANIMS or (closeup_hold and e.swing <= 0.0 and serve_toss < 0.0):
@@ -2138,6 +2146,16 @@ func _receive_ready_arm(k: float) -> void :
 	_align_bone_dir("UpperArm.L", "LowerArm.L", Vector3( - 0.25, -0.65, 0.45), k)
 	_align_bone_dir("LowerArm.L", "Wrist.L", Vector3( - 0.15, -0.25, 0.92), k)
 	_align_hand_axis(global_transform.basis * Vector3(0.05, 0.72, 0.90), k)
+
+
+# Brazos de tenista en carrera durante el punto: la raqueta viaja delante,
+# lista para el golpe, en vez del braceo generico del clip de carrera.
+# Fundido suave para no dar un salto al entrar o salir de la carrera.
+func _rally_carry_arms(e, dt: float) -> void :
+	var on: bool = state in GAIT_CLIPS and e.swing <= 0.0 and serve_toss < 0.0 and celeb_t <= 0.0 and tennis_contact_weight < 0.5 and not _reposition_arc and not serve_ready and (e.get("dive_t") == null or e.dive_t <= 0.0) and (e.get("getup_t") == null or e.getup_t <= 0.0) and not e.wait_serve
+	_rally_arm_k = move_toward(_rally_arm_k, 0.5 if on else 0.0, dt * 4.0)
+	if _rally_arm_k > 0.01:
+		_receive_ready_arm(_rally_arm_k)
 
 
 # Gira la mano de la raqueta para que el eje del mango (grip_basis.y en espacio
@@ -2363,6 +2381,7 @@ var _contact_anchor: Vector3
 var _contact_side: String = "R"
 var _contact_velocity: Vector3 = Vector3.ZERO
 var tennis_contact_weight: float = 0.0
+var _rally_arm_k: float = 0.0
 var visual_contact: Vector3 = Vector3.ZERO
 var has_visual_contact: bool = false
 
