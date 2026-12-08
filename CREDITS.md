@@ -38,12 +38,17 @@ ni su atribucion.
 
 ## Texturas de pista y cielo (Poly Haven)
 
-La textura de tierra de la pista de arcilla (albedo, normal y rugosidad) y el
-cielo diurno en HDR derivan de assets de **Poly Haven** (https://polyhaven.com),
-publicados bajo **CC0** (dominio público, https://polyhaven.com/license):
+Las texturas base de las tres superficies (albedo, normal y rugosidad de
+arcilla, césped y pista dura) y el cielo diurno en HDR derivan de assets de
+**Poly Haven** (https://polyhaven.com), publicados bajo **CC0** (dominio
+público, https://polyhaven.com/license):
 
 - `baseball_playground` (textura) — base del albedo/normal/rugosidad de la
   arcilla, teñida al tono de la pista.
+- `grass_ground` (textura) — base del albedo/normal/rugosidad del césped,
+  teñida al tono de la pista.
+- `clean_asphalt` (textura) — base del albedo/normal/rugosidad de la pista
+  dura, teñida al tono del acrílico.
 - `kloofendal_43d_clear_puresky` (HDRI) — cielo diurno, con el brillo del sol
   limitado para el tonemapping del juego.
 
