@@ -17,25 +17,22 @@ const NIGHT_THEMES: = {
 const L: = 23.77
 const NZ: = L / 2.0
 
-# Textura real de tierra (Poly Haven CC0, baseball_playground) teñida al tono
-# de la arcilla. La baldosa cubre ARCILLA_TILE_M metros en la pista.
-const ARCILLA_ALBEDO: = "res://assets/art/arcilla_albedo.jpg"
-const ARCILLA_NORMAL: = "res://assets/art/arcilla_normal.jpg"
-const ARCILLA_ROUGH: = "res://assets/art/arcilla_rugosidad.jpg"
-const ARCILLA_TILE_M: = 4.8
-static var _arcilla_img: Image = null
-static var _arcilla_media: float = 0.0
-static var _arcilla_mapas_cache: Array = []
+# Texturas reales (Poly Haven CC0) teñidas al tono de cada superficie.
+# Cada baldosa cubre tile_m metros en la pista; rug_base es su rugosidad media.
+const BASES_REALES: = {
+	"clay": {"albedo": "res://assets/art/arcilla_albedo.jpg", "normal": "res://assets/art/arcilla_normal.jpg", "rugosidad": "res://assets/art/arcilla_rugosidad.jpg", "tile_m": 4.8, "rug_base": 0.9},
+	"grass": {"albedo": "res://assets/art/cesped_albedo.jpg", "normal": "res://assets/art/cesped_normal.jpg", "rugosidad": "res://assets/art/cesped_rugosidad.jpg", "tile_m": 3.2, "rug_base": 0.92},
+	"hard": {"albedo": "res://assets/art/dura_albedo.jpg", "normal": "res://assets/art/dura_normal.jpg", "rugosidad": "res://assets/art/dura_rugosidad.jpg", "tile_m": 4.0, "rug_base": 0.72},
+}
+static var _base_cache: = {}
+static var _mapas_cache: = {}
 
-static func _arcilla_base() -> Image:
-	if _arcilla_img != null:
-		return _arcilla_img
-	var tex: Texture2D = load(ARCILLA_ALBEDO)
+static func _base_real(surface: String) -> Array:
+	if _base_cache.has(surface):
+		return _base_cache[surface]
+	var tex: Texture2D = load(BASES_REALES[surface].albedo)
 	if tex == null:
-		_arcilla_img = Image.create(4, 4, false, Image.FORMAT_RGB8)
-		_arcilla_img.fill(Color(0.5, 0.4, 0.3))
-		_arcilla_media = 0.42
-		return _arcilla_img
+		return []
 	var img: = tex.get_image()
 	img.resize(256, 256, Image.INTERPOLATE_BILINEAR)
 	var acc: = 0.0
@@ -43,25 +40,29 @@ static func _arcilla_base() -> Image:
 		for x in 256:
 			var c: = img.get_pixel(x, y)
 			acc += 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-	_arcilla_media = acc / (256.0 * 256.0)
-	_arcilla_img = img
-	return _arcilla_img
+	_base_cache[surface] = [img, acc / (256.0 * 256.0)]
+	return _base_cache[surface]
 
-static func _arcilla_tinte(x: float, z: float, objetivo: Color) -> Color:
-	var img: = _arcilla_base()
+static func _tinte_real(surface: String, x: float, z: float, objetivo: Color) -> Color:
+	var base: = _base_real(surface)
+	if base.is_empty():
+		return objetivo
+	var img: Image = base[0]
 	var iw: = img.get_width()
-	var u: = int(fposmod(x / ARCILLA_TILE_M * iw, iw))
-	var v: = int(fposmod((z + 4.0) / ARCILLA_TILE_M * iw, img.get_height()))
+	var tm: float = BASES_REALES[surface].tile_m
+	var u: = int(fposmod(x / tm * iw, iw))
+	var v: = int(fposmod((z + 4.0) / tm * iw, img.get_height()))
 	var c: = img.get_pixel(u, v)
 	var lum: = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-	var f: = lum / maxf(_arcilla_media, 0.05)
+	var f: = lum / maxf(base[1], 0.05)
 	return Color(minf(objetivo.r * f, 1.0), minf(objetivo.g * f, 1.0), minf(objetivo.b * f, 1.0))
 
-static func _arcilla_mapas() -> Array:
-	if _arcilla_mapas_cache.size() == 2:
-		return _arcilla_mapas_cache
-	var nt: Texture2D = load(ARCILLA_NORMAL)
-	var rt: Texture2D = load(ARCILLA_ROUGH)
+static func _mapas_reales(surface: String) -> Array:
+	if _mapas_cache.has(surface):
+		return _mapas_cache[surface]
+	var B: Dictionary = BASES_REALES[surface]
+	var nt: Texture2D = load(B.normal)
+	var rt: Texture2D = load(B.rugosidad)
 	if nt == null or rt == null:
 		return []
 	var nim: = nt.get_image()
@@ -73,6 +74,7 @@ static func _arcilla_mapas() -> Array:
 		for x in 256:
 			acc += rim.get_pixel(x, y).r
 	var r_media: = acc / (256.0 * 256.0)
+	var tm: float = B.tile_m
 	var w: = 128
 	var h: = 256
 	var nimg: = Image.create(w, h, false, Image.FORMAT_RGB8)
@@ -81,15 +83,15 @@ static func _arcilla_mapas() -> Array:
 		var v: float = float(y) / h * 31.37
 		for x in w:
 			var u: float = float(x) / w * 14.4
-			var tu: = int(fposmod(u / ARCILLA_TILE_M * 256.0, 256.0))
-			var tv: = int(fposmod(v / ARCILLA_TILE_M * 256.0, 256.0))
+			var tu: = int(fposmod(u / tm * 256.0, 256.0))
+			var tv: = int(fposmod(v / tm * 256.0, 256.0))
 			nimg.set_pixel(x, y, nim.get_pixel(tu, tv))
-			var r: = clampf(0.9 + (rim.get_pixel(tu, tv).r - r_media), 0.05, 1.0)
+			var r: = clampf(B.rug_base + (rim.get_pixel(tu, tv).r - r_media), 0.05, 1.0)
 			rimg.set_pixel(x, y, Color(r, r, r))
 	nimg.generate_mipmaps()
 	rimg.generate_mipmaps()
-	_arcilla_mapas_cache = [ImageTexture.create_from_image(nimg), ImageTexture.create_from_image(rimg)]
-	return _arcilla_mapas_cache
+	_mapas_cache[surface] = [ImageTexture.create_from_image(nimg), ImageTexture.create_from_image(rimg)]
+	return _mapas_cache[surface]
 
 static func cielo_dia() -> Texture2D:
 	return load("res://assets/art/dia_despejado.hdr")
@@ -133,6 +135,7 @@ static func court_texture(surface: String, night: bool = false) -> ImageTexture:
 				var xx2: float = -7.2 + float(sx2) / 256.0 * 14.4
 				var inside2: bool = absf(xx2) < 5.6 and zz2 > -0.15 and zz2 < L + 0.15
 				var bcol: Color = img.get_pixel(int(px_of.call(xx2)), int(py_of.call(zz2))) if inside2 else T.surround
+				bcol = _tinte_real("grass", xx2, zz2, bcol)
 				var gn: float = 0.45 * _vnoise(xx2 * 4.2 + 30.0, zz2 * 4.2) + 0.55 * _vnoise(xx2 * 18.0, zz2 * 18.0 + 17.0)
 				var t2: Color = bcol.lerp(Color("#6a7a3a"), maxf(0.0, gn - 0.45) * 0.10)
 				t2 = t2.lerp(Color("#1e3818"), maxf(0.0, 0.48 - gn) * 0.09)
@@ -153,7 +156,7 @@ static func court_texture(surface: String, night: bool = false) -> ImageTexture:
 			for sx in sw:
 				var xx: float = -7.2 + float(sx) / sw * 14.4
 				var inside: bool = absf(xx) < 5.6 and zz > -0.15 and zz < L + 0.15
-				var base: Color = _arcilla_tinte(xx, zz, T.court if inside else T.surround)
+				var base: Color = _tinte_real("clay", xx, zz, T.court if inside else T.surround)
 				var grain: float = 0.57 * _vnoise(xx * 1.2 + 12.0, zz * 1.2) + 0.28 * _vnoise(xx * 4.8, zz * 4.8) + 0.15 * _vnoise(xx * 15.0, zz * 15.0)
 				var tone: Color = base.lerp(Color("#c08a4e"), maxf(0.0, grain - 0.42) * 0.10)
 				tone = tone.lerp(Color("#3c2410"), maxf(0.0, 0.50 - grain) * 0.08)
@@ -171,7 +174,7 @@ static func court_texture(surface: String, night: bool = false) -> ImageTexture:
 			for sx3 in 256:
 				var xx3: float = -7.2 + float(sx3) / 256.0 * 14.4
 				var inside3: bool = absf(xx3) < 5.6 and zz3 > -0.15 and zz3 < L + 0.15
-				var base3: Color = T.court if inside3 else T.surround
+				var base3: Color = _tinte_real("hard", xx3, zz3, T.court if inside3 else T.surround)
 				var grain3: float = 0.14 * _vnoise(xx3 * 6.0 + 5.0, zz3 * 6.0) + 0.30 * _vnoise(xx3 * 12.0, zz3 * 12.0 + 9.0) + 0.56 * _vnoise(xx3 * 30.0, zz3 * 30.0)
 				var tone3: Color = base3.lerp(Color("#2f6f9e"), maxf(0.0, grain3 - 0.50) * 0.10)
 				tone3 = tone3.lerp(Color("#06264f"), maxf(0.0, 0.50 - grain3) * 0.12)
@@ -283,8 +286,8 @@ static func court_texture(surface: String, night: bool = false) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 static func surface_maps(surface: String) -> Array:
-	if surface == "clay":
-		var reales: = _arcilla_mapas()
+	if BASES_REALES.has(surface):
+		var reales: = _mapas_reales(surface)
 		if reales.size() == 2:
 			return reales
 	var w: = 128
@@ -347,7 +350,7 @@ static func ground_texture(surface: String, night: bool = false) -> ImageTexture
 		for x in s:
 			var gx: float = float(x) / s * 12.0
 			var gy: float = float(y) / s * 12.0
-			var base: Color = _arcilla_tinte(gx, gy, base_g) if surface == "clay" else base_g
+			var base: Color = _tinte_real(surface, gx, gy, base_g) if BASES_REALES.has(surface) else base_g
 			var grain: float = 0.62 * _vnoise(gx * 2.0, gy * 2.0) + 0.38 * _vnoise(gx * 9.0 + 3.0, gy * 9.0)
 			var col: Color = base.lerp(base.lightened(0.14), maxf(0.0, grain - 0.5) * 0.55)
 			col = col.lerp(base.darkened(0.14), maxf(0.0, 0.5 - grain) * 0.55)

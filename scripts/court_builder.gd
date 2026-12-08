@@ -183,7 +183,7 @@ static func build(surface: String, day_v = false) -> Node3D:
 	var maps: = TexGen.surface_maps(surface)
 	court_mat.normal_enabled = true
 	court_mat.normal_texture = maps[0]
-	court_mat.normal_scale = 0.4 if surface == "clay" else (0.22 if surface == "hard" else 0.28)
+	court_mat.normal_scale = 0.4 if surface == "clay" else (0.22 if surface == "hard" else 0.45)
 	court_mat.roughness_texture = maps[1]
 	court_mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GRAYSCALE
 	court_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
