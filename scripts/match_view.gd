@@ -750,31 +750,55 @@ func _ready() -> void :
 	call_deferred("_prewarm_effects")
 
 
+# El velo de main espera a que esto termine (prewarm_done) antes de
+# ocultarse, para que el primer punto no compile en caliente.
+var prewarm_done: = false
+
+
 func _prewarm_effects() -> void :
-	var far: = Vector3(0.0, -30.0, 0.0)
+	# Calentamiento de los efectos del primer punto (estela, destellos,
+	# polvo, anillos, marcas, anillo de bote): se muestran 2 fotogramas
+	# DIBUJADOS dentro del encuadre, detrás del velo, para que sus
+	# shaders se compilen antes del primer punto. Antes estaban en
+	# (0,-30,0): 44,8° fuera del eje de la cámara (medio FOV 9,7°), fuera
+	# del frustum, y se ocultaban tras un solo process_frame, antes de
+	# dibujarse un solo fotograma: el prewarm no hacía nada y el primer
+	# bote/golpe compilaba en caliente, de ahí el tirón.
+	var spots: Array[Vector3] = [Vector3(0.0, 1.0, 11.7), Vector3(0.0, 1.0, 0.0), Vector3(3.0, 1.0, 5.0), Vector3(-3.0, 1.0, 5.0)]
+	var si: = 0
 	for t in trail:
-		t.m.position = far
+		t.m.position = spots[si % spots.size()]
 		t.m.scale = Vector3.ONE * 0.01
 		t.m.visible = true
+		si += 1
 	for f in flashes:
-		f.m.position = far
+		f.m.position = spots[si % spots.size()]
 		f.m.scale = Vector3.ONE * 0.01
 		f.m.visible = true
+		si += 1
 	for d in dust_pool:
-		d.m.position = far
+		d.m.position = spots[si % spots.size()]
 		d.m.scale = Vector3.ONE * 0.01
 		d.m.visible = true
+		si += 1
 	for r in ring_pool:
-		r.m.position = far
+		r.m.position = spots[si % spots.size()]
 		r.m.scale = Vector3.ONE * 0.01
 		r.m.visible = true
+		si += 1
 	for mk in mark_pool:
-		mk.m.position = far
+		mk.m.position = spots[si % spots.size()]
 		mk.m.visible = true
-	bounce_ring.position = far
+		si += 1
+	bounce_ring.position = spots[0]
 	bounce_ring.visible = true
 	crowd.start_flashes(0.01)
-	await get_tree().process_frame
+	_prewarm_sounds()
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+	else:
+		await get_tree().process_frame
 	for t in trail:
 		t.m.visible = false
 	for f in flashes:
@@ -790,6 +814,18 @@ func _prewarm_effects() -> void :
 		crowd.flash_mm.visible = false
 	if hud.point_card != null:
 		hud.point_card.visible = false
+	prewarm_done = true
+
+
+func _prewarm_sounds() -> void :
+	# La primera reproducción de cada sonido crea su AudioStreamPlayer y
+	# arranca el stream (5 jugadores nuevos medidos en el primer punto).
+	# Se reproducen una vez a volumen 0 detrás del velo, para que el
+	# driver de audio ya haya arrancado antes del primer punto.
+	var names: Array[String] = ["serve", sfx.surf_name("bounce", surface), "hit", "hit_big", "grunt", "murmur", "step", "fault", "judge", "crowd_ooh", "ovation"]
+	for n in names:
+		if sfx.streams.has(n):
+			sfx.play(n, 0.0)
 
 
 func dust_color(a: float) -> Color:
