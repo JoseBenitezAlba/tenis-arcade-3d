@@ -994,6 +994,13 @@ func _request_menu() -> void:
 		_amb.stop()
 	quit_to_menu.emit()
 
+const SERVE_PERFECT_Q: float = 0.88
+
+# Read-only mirror of TennisSim.human_control. The regression compares
+# this cue with actual human serve input to catch any future drift.
+static func serve_contact_cue(q: float, ball_y: float) -> bool:
+	return q > 0.03 and ball_y >= 2.75
+
 static func movement_input(v: Vector2) -> Vector2:
 	return v.limit_length(1.0)
 
@@ -1534,9 +1541,9 @@ func _physics_process(dt: float) -> void :
 	elif not demo and _tut_n < 2 and sim.state == "serve" and sim.M.server == 0 and sim.serve_stage != "hit":
 		_tut_seen = true
 		if touch_ui:
-			hud.set_hint("SAQUE: toca GOLPE para lanzar" if sim.serve_stage == "ready" else "SAQUE: toca GOLPE en el punto alto")
+			hud.set_hint("SAQUE: toca GOLPE para lanzar" if sim.serve_stage == "ready" else "SAQUE: toca GOLPE con ¡GOLPEA! o MAX")
 		else:
-			hud.set_hint("SAQUE: pulsa A/ESPACIO para lanzar" if sim.serve_stage == "ready" else "SAQUE: pulsa A/ESPACIO en el punto alto")
+			hud.set_hint("SAQUE: pulsa A/ESPACIO para lanzar" if sim.serve_stage == "ready" else "SAQUE: pulsa A/ESPACIO con ¡GOLPEA! o MAX")
 	elif not demo and hint_t <= 0.0:
 		if _tut_seen and sim.state != "serve":
 			_tut_seen = false
@@ -1552,8 +1559,8 @@ func _physics_process(dt: float) -> void :
 		var sq: float = 1.0 - clampf(absf(sim.ball.toss_t - 0.5) / 0.45, 0.0, 1.0)
 		hud.serve_meter.position = Vector2(1236, 230)
 		hud.serve_meter.scale = Vector2.ONE
-		hud.set_meter_label("SAQUE")
-		hud.serve_meter_update(sq if sim.serve_stage == "toss" else 0.0)
+		var tossing: bool = sim.serve_stage == "toss"
+		hud.serve_meter_update(sq if tossing else 0.0, tossing and serve_contact_cue(sq, sim.ball.y), tossing)
 	else:
 		# La barra vertical es solo del saque. Durante el peloteo estorba y
 		# tapa la lectura de la bola.
@@ -2084,7 +2091,7 @@ func drain_events() -> void :
 				if skmh > 0 and not demo:
 					hud.show_speed_kmh(skmh, true)
 					serve_speed_hold = 0.95
-				if ev.get("q", 0.0) >= 0.88:
+				if ev.get("q", 0.0) >= SERVE_PERFECT_Q:
 					hitstop_t = 0.05
 					_hs_off = Vector3(ev.x, ev.y, ev.z) - Vector3(sim.ball.x, sim.ball.y, sim.ball.z)
 				var _skmh: float = float(skmh)
@@ -2095,7 +2102,7 @@ func drain_events() -> void :
 				var gs: float = grunt_serve_vol(ev.get("q", 0.0))
 				if gs > 0.0:
 					sfx.play("grunt", gs, 0.97 + 0.06 * float(ev.get("id", 0)))
-				if ev.get("q", 0.0) >= 0.88 and ev.get("id", 1) == 0 and not demo:
+				if ev.get("q", 0.0) >= SERVE_PERFECT_Q and ev.get("id", 1) == 0 and not demo:
 					shake = 0.34
 					hud.popup_side("¡SAQUE PERFECTO!", Color("#ffe27a"))
 			"toss":
