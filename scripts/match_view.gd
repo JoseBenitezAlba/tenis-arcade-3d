@@ -48,6 +48,7 @@ var shadows: = []
 var shadow_heads: = []
 var shadow_rackets: = []
 var ball_shadow_mat: StandardMaterial3D
+const BOUNCE_RING_Y: float = 0.075
 var bounce_ring: MeshInstance3D
 var bounce_ring_mat: StandardMaterial3D
 var trail: = []
@@ -533,7 +534,7 @@ func _ready() -> void :
 	rq.material = bounce_ring_mat
 	bounce_ring.mesh = rq
 	bounce_ring.rotation_degrees.x = -90
-	bounce_ring.position.y = 0.075
+	bounce_ring.position.y = BOUNCE_RING_Y
 	bounce_ring.visible = false
 	add_child(bounce_ring)
 
@@ -810,6 +811,7 @@ func _prewarm_effects() -> void :
 	for mk in mark_pool:
 		mk.m.visible = false
 	bounce_ring.visible = false
+	bounce_ring.position.y = BOUNCE_RING_Y
 	if crowd.flash_mm != null:
 		crowd.flash_mm.visible = false
 	if hud.point_card != null:
@@ -1583,7 +1585,7 @@ func _update_bounce_ring() -> void :
 	if sim.state != "play":
 		bounce_ring.visible = false
 		return
-	var pb: Dictionary = sim.predict_bounce()
+	var pb: Dictionary = sim.predict_bounce(true)
 	if not pb.ok:
 		bounce_ring.visible = false
 		return
