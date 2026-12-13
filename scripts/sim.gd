@@ -923,6 +923,8 @@ func do_hit(e: Player, kind: String, ai: bool) -> void :
 	ball.serving = false
 	ball.in_play = true
 	ball.hit_id += 1
+	# La estela solo dibuja posiciones del golpe que acaba de salir.
+	ball.trail.clear()
 	if time - last_rally_time > 0.15:
 		rally_hits += 1
 		last_rally_time = time
@@ -1414,6 +1416,8 @@ func do_serve(e: Player, q: float, stype: String = "") -> void :
 	ball.toss = false
 	ball.serving = true
 	ball.hit_id += 1
+	# La estela solo dibuja posiciones del golpe que acaba de salir.
+	ball.trail.clear()
 	e.swing = 0.24 if e.id == 0 else 0.24
 	e.kind = "serve"
 	ball.kind = "serve"
@@ -1832,7 +1836,7 @@ func predict(e: Player) -> Vector3:
 	return Vector3(bx, by, bz)
 
 
-func predict_bounce() -> Dictionary:
+func predict_bounce(contact_marker: bool = false) -> Dictionary:
 	var r: = {"ok": false, "x": 0.0, "z": 0.0, "t": 0.0}
 	if not ball.in_play:
 		return r
@@ -1842,7 +1846,9 @@ func predict_bounce() -> Dictionary:
 	var bvx: = ball.vx
 	var bvy: = ball.vy
 	var bvz: = ball.vz
-	var dt: = 0.02
+	# La marca visual sigue los mismos subpasos que la bola real.
+	# Las llamadas de jugabilidad conservan su cálculo histórico.
+	var dt: = (_physics_dt * 0.5 if _physics_dt > 0.0 else 1.0 / 120.0) if contact_marker else 0.02
 	var t: = 0.0
 	for i in 220:
 		var _px: float = bx
@@ -1854,10 +1860,16 @@ func predict_bounce() -> Dictionary:
 			bvy += minf(MAG_LIFT * ball.spin * _hsp, 0.45 * G) * dt
 			bvx *= 1.0 - MAG_DRAG * dt
 			bvz *= 1.0 - MAG_DRAG * dt
+		if contact_marker and ball.bounces == 0:
+			bvx += ball.curve * dt
 		bx += bvx * dt
 		by += bvy * dt
 		bz += bvz * dt
 		t += dt
+		# Un roce puede cambiar aleatoriamente el rumbo. No mostramos una
+		# predicción de bote hasta que la bola haya pasado la red de verdad.
+		if contact_marker and (_pz - NZ) * (bz - NZ) < 0.0 and by < NET_H + 0.08:
+			return r
 		if by <= BR and bvy < 0:
 			r.ok = true
 			if demo:
