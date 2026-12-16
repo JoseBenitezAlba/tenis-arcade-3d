@@ -684,7 +684,7 @@ func do_hit(e: Player, kind: String, ai: bool) -> void :
 	var stretch: = maxf(0.0, dx - 0.8) + maxf(0.0, dz - 0.8)
 
 
-	if ball.y > 2.15 and kind not in ["lob", "toplob"] and not serve_unreturned and not (kind == "drop" and not ai and e.id == 0):
+	if ball.y > 2.15 and kind not in ["lob", "toplob"] and not serve_unreturned and not (kind in ["drop", "slice"] and not ai and e.id == 0):
 		kind = "smash"
 
 
@@ -973,7 +973,9 @@ func do_hit(e: Player, kind: String, ai: bool) -> void :
 		_clamp_launch_speed(tx, tz, T, launch_y, nc_floor, _vcap, 30.0, 34.5, 0.12, 2.2)
 	if kind in ["drive", "slice", "volley", "smash"]:
 		var _floor_sp: float = Vector3(ball.vx, ball.vy, ball.vz).length()
-		var _floor_min: float = 33.3 if ai else 31.94
+		# El cortado del jugador no lleva el suelo de velocidad del drive:
+		# escalarlo lo pasaba ~1,1 m de su objetivo (medido en regresión).
+		var _floor_min: float = 33.3 if ai else (29.5 if kind == "slice" else 31.94)
 		if _floor_sp < _floor_min and ai and kind == "volley" and e.id == 1 and e.appr_t > 0.0 and rally_hits <= 3:
 			# Keep the chosen target: re-solve with a shorter flight instead of scaling the velocity.
 			_clamp_launch_speed(tx, tz, T, launch_y, nc_floor, _vcap, _floor_min, 60.0, 0.08, 2.2)
@@ -1135,8 +1137,9 @@ func _player_aim(e: Player, kind: String, stretch: float, move_q: float = 1.0) -
 		d = 0.1
 		T = 1.0
 	elif kind == "slice":
-
-		d = 0.55
+		# Cortado defensivo profundo: con d=0.55 el bote real quedaba a
+		# media pista (medido en regresión); 0.78 lo deja cerca del fondo.
+		d = 0.78
 		T = 1.05 * PS.T
 	elif kind == "volley":
 
@@ -2383,7 +2386,10 @@ func human_control(e: Player, dt: float) -> void :
 		if e.swing <= 0.0 and strike_ok and ball.in_play and e.getup_t <= 0.0:
 			e.swing = 0.3
 			e.aim_lx = inp.x
-			var _dk1: = "drop" # An explicit DEJADA press must keep its shot identity.
+			# Botón DEJADA: dejada dentro de la línea de saque y cortado
+			# (slice) desde el fondo, como anuncia el README. La decisión se
+			# toma al pulsar para que la animación ya sea la del cortado.
+			var _dk1: = "slice" if absf(e.z - NZ) > 6.4 else "drop"
 			var _lb1: = "toplob" if lob_dir_y > 0.4 else "lob"
 			e.kind = _lb1 if want_lob else (_dk1 if want_drop else "drive")
 			e.want = e.kind
