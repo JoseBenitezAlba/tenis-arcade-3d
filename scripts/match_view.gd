@@ -683,9 +683,9 @@ func _ready() -> void :
 			add_child(touch_ctl)
 	if not demo:
 		if touch_ui:
-			hud.set_hint("Joystick izquierdo mover · GOLPE / GLOBO / DEJADA a la derecha · II pausa")
+			hud.set_hint("Joystick izquierdo mover · GOLPE / GLOBO / DEJ/CORT a la derecha · II pausa")
 		else:
-			hud.set_hint("Stick/WASD mover · A/ESPACIO golpe (ajuste automatico de 1-2 pasos) · X/Z globo · B dejada · C/LB camara · START pausa")
+			hud.set_hint("Stick/WASD mover · A/ESPACIO golpe (ajuste automatico de 1-2 pasos) · X/Z globo · B/SHIFT dejada/cortado · C/LB camara · START pausa")
 	else:
 		hud.set_hint("")
 
