@@ -95,6 +95,7 @@ func _register_inputs() -> void :
 		"move_right": [{"k": KEY_A}, {"k": KEY_LEFT}, {"ja": 0, "av": 1.0}],
 		"move_up": [{"k": KEY_W}, {"k": KEY_UP}, {"ja": 1, "av": -1.0}], 
 		"move_down": [{"k": KEY_S}, {"k": KEY_DOWN}, {"ja": 1, "av": 1.0}], 
+		"short_drive_modifier": [{"k": KEY_E}, {"jb": JOY_BUTTON_RIGHT_SHOULDER}],
 		"hit": [{"k": KEY_SPACE}, {"k": KEY_J}, {"jb": JOY_BUTTON_A}], 
 		"lob": [{"k": KEY_Z}, {"k": KEY_K}, {"jb": JOY_BUTTON_X}], 
 		"drop": [{"k": KEY_SHIFT}, {"jb": JOY_BUTTON_B}], 
