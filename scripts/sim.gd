@@ -75,6 +75,7 @@ class Player extends RefCounted:
 
 	var charge: = 0.0
 	var charging: = false
+	var short_drive_charged: = false
 	var charge_pow: = 1.0
 	var aim_lx: = 0.0  # latch de dirección de golpe (29-oct): última dir. no nula desde carga/disparo hasta contacto
 	var buffered_hit_t: = 0.0
@@ -234,7 +235,7 @@ var let_until: = -1.0
 var v112_walk: = false
 var over_sent: = false
 var _physics_dt: float = 0.0
-var inp: = {"x": 0.0, "y": 0.0, "hit": false, "lob": false, "hit_rel": false, "drop": false}
+var inp: = {"x": 0.0, "y": 0.0, "hit": false, "lob": false, "hit_rel": false, "drop": false, "short_drive": false}
 var events: Array = []
 
 func _init(p_demo: bool = true, p_aip: Dictionary = {}, p_ps: Dictionary = {}, p_cpu_name: String = "CPU", sets_to_win: int = 1) -> void :
@@ -477,6 +478,7 @@ func fault(why: String) -> void :
 		_p.buffered_lob_t = 0.0
 		_p.buffered_drop_t = 0.0
 		_p.want_t = 0.0
+		_p.short_drive_charged = false
 
 	prep_serve()
 
@@ -640,7 +642,7 @@ func _clamp_launch_speed(tx: float, tz: float, T: float, y0: float, clear: float
 	return sp
 
 
-func do_hit(e: Player, kind: String, ai: bool) -> void :
+func do_hit(e: Player, kind: String, ai: bool, short_drive: bool = false) -> void :
 	var opp = pl[1 - e.id]
 	var dir: = 1.0 if e.near else -1.0
 	var dx: = absf(ball.x - e.x)
@@ -710,7 +712,7 @@ func do_hit(e: Player, kind: String, ai: bool) -> void :
 	if ai:
 		aim = _ai_aim(e, opp, kind, stretch, move_q)
 	else:
-		aim = _player_aim(e, kind, stretch, move_q)
+		aim = _player_aim(e, kind, stretch, move_q, short_drive)
 	if ai and srv_ret_hit and (aim.T as float) > 0.0:
 		aim.T *= 1.12
 	if move_q > 1.0:
@@ -1103,7 +1105,7 @@ func _ai_aim(e: Player, opp: Player, kind: String, stretch: float, move_q: float
 
 
 
-func _player_aim(e: Player, kind: String, stretch: float, move_q: float = 1.0) -> Dictionary:
+func _player_aim(e: Player, kind: String, stretch: float, move_q: float = 1.0, short_drive: bool = false) -> Dictionary:
 	var on_rise: = false
 	var perfect: = false
 	var es_late_swing: = false
@@ -1124,6 +1126,7 @@ func _player_aim(e: Player, kind: String, stretch: float, move_q: float = 1.0) -
 	var aim_span: float = 3.7 + 0.4 * chg
 	tx = clamp(ax * aim_span + (ball.x - e.x) * aim_coup, - tx_lim, tx_lim)
 	var up: bool = inp.y > 0.4
+	var play_short: bool = short_drive and kind == "drive" and ball.y >= 0.85
 	var opp_net: bool = absf(pl[1 - e.id].z - NZ) < 4.2
 	if kind == "toplob":
 
@@ -1162,9 +1165,9 @@ func _player_aim(e: Player, kind: String, stretch: float, move_q: float = 1.0) -
 				side = signf(tx) if absf(tx) > 0.2 else 1.0
 			tx = clampf(side * 2.8, -3.6, 3.6)
 	else:
-		d = 0.95 if up else 0.62
+		d = 0.4 if play_short else (0.95 if up else 0.62)
 
-		T = (0.66 if up else 0.72) * PS.T
+		T = (0.85 if play_short else (0.66 if up else 0.72)) * PS.T
 
 
 		if ball.vy > 1.0:
@@ -1207,6 +1210,8 @@ func _player_aim(e: Player, kind: String, stretch: float, move_q: float = 1.0) -
 		elif swing_el <= (0.14 if e.speed < 1.2 else 0.1) and perfect:
 			tper = true
 	var es: float = 0.25 if perfect else 1.0
+	if play_short:
+		es *= 1.3
 	if tper:
 		es *= 0.6
 		T *= 0.95
@@ -2325,6 +2330,8 @@ func human_control(e: Player, dt: float) -> void :
 	if inp.hit and e.getup_t > 0.0 and e.getup_t <= 0.15 and state == "play":
 		e.buffered_hit_t = 0.2
 	var want_hit: bool = inp.hit
+	var request_short: bool = want_hit and inp.short_drive and state == "play"
+	inp.short_drive = false
 	if e.buffered_hit_t > 0.0 and e.getup_t <= 0.0 and state == "play":
 		want_hit = true
 		e.buffered_hit_t = 0.0
@@ -2379,6 +2386,7 @@ func human_control(e: Player, dt: float) -> void :
 		e.charge = 0.0
 	if want_hit and not e.charging and e.getup_t <= 0.0 and ((state == "play" or state == "serve") and ball.in_play):
 		e.charging = true
+		e.short_drive_charged = request_short
 		e.charge = 0.0
 		e.aim_lx = 0.0
 	elif want_hit or want_lob or want_drop:
@@ -2434,7 +2442,7 @@ func human_control(e: Player, dt: float) -> void :
 				e.swing = 0.3
 				var _lb2: = "toplob" if inp.y > 0.4 else "lob"
 				e.kind = "lob" if late else (_lb2 if want_lob else "drive")
-				e.want = e.kind
+				e.want = "short_drive" if e.short_drive_charged and e.kind == "drive" else e.kind
 				e.want_t = 0.3
 				events.append({"t": "charge_fire", "p": snappedf(e.charge_pow, 0.01), "late": late})
 
@@ -2450,7 +2458,7 @@ func human_control(e: Player, dt: float) -> void :
 			e.charge_pow = 1.0 + 0.6 * e.charge
 			e.swing = 0.3
 			e.kind = "drive"
-			e.want = e.kind
+			e.want = "short_drive" if e.short_drive_charged else e.kind
 			e.want_t = 0.3
 			events.append({"t": "charge_fire", "p": snappedf(e.charge_pow, 0.01), "late": false, "auto": true})
 	if e.want_t > 0.0:
@@ -2471,7 +2479,8 @@ func human_control(e: Player, dt: float) -> void :
 
 			if _in_hit_win(e, ball.x, ball.y, ball.z, hgx, hgz, hmax) or _in_hit_win(e, (ball.x + ball.px) * 0.5, (ball.y + ball.py) * 0.5, (ball.z + ball.pz) * 0.5, hgx, hgz, hmax):
 				e.swing = 0.3
-				do_hit(e, e.want, false)
+				var short_drive: bool = e.want == "short_drive"
+				do_hit(e, "drive" if short_drive else e.want, false, short_drive)
 				e.want_t = 0.0
 
 func update_player(e: Player, dt: float) -> void :
@@ -2696,6 +2705,7 @@ func update(dt: float) -> void :
 		inp.hit = false
 		inp.lob = false
 		inp.drop = false
+		inp.short_drive = false
 		start_point()
 	ball.hot = maxf(0.0, ball.hot - dt * 2.5)
 	if demo:

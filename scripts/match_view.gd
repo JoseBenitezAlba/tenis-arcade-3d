@@ -1023,6 +1023,7 @@ func _physics_process(dt: float) -> void :
 			sim.inp.drop = true
 		elif Input.is_action_just_pressed("hit"):
 			sim.inp.hit = true
+			sim.inp.short_drive = sim.state == "play" and Input.is_action_pressed("short_drive_modifier")
 		elif Input.is_action_just_pressed("lob"):
 			sim.inp.lob = true
 
