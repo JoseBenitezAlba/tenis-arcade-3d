@@ -2754,6 +2754,7 @@ func _articulated_ground(e, dt: float) -> void:
 	skel.force_update_all_bone_transforms()
 	_pose_air *= 1.0-weight
 	_ground_final_pose(true)
+	_apply_low_contact_pose(e)
 	var source_wrist:Vector3=_current_global_pose(racket_hand_idx).origin
 	var contact_preview: bool = not stroke and approach_active and approach_time < 0.25
 	if (stroke and has_visual_contact) or contact_preview:
@@ -2948,6 +2949,29 @@ func _articulated_ground(e, dt: float) -> void:
 	for bi in _pose_overrides: skel.set_bone_global_pose_override(bi,_pose_overrides[bi],1.0,true)
 	skel.force_update_all_bone_transforms()
 	_place_racket(dt)
+
+func _apply_low_contact_pose(e) -> void:
+	# Trabajar sobre la pose articulada, antes de ajustar la raqueta al contacto.
+	# Mantener las zapatillas donde las dejo la animacion en este fotograma.
+	if not has_visual_contact or e.swing <= 0.0 or e.get("contact_y") == null:
+		return
+	var low := clampf((0.95 - float(e.contact_y)) / 0.55, 0.0, 1.0)
+	if low <= 0.0:
+		return
+	var phase := clampf(1.0 - e.swing / 0.34, 0.0, 1.0)
+	var envelope := clampf(1.0 - absf(phase - 0.47) / 0.53, 0.0, 1.0)
+	if envelope <= 0.001:
+		return
+	var feet: Dictionary = {}
+	for side in ["L", "R"]:
+		feet[side] = _current_global_pose(skel.find_bone("Foot_" + side))
+	var drop_m := (0.04 + 0.06 * low) * envelope * smoothstep(0.0, 0.16, low)
+	var drop := skel.global_transform.basis.inverse() * Vector3(0.0, -drop_m, 0.0)
+	_contact_shift_branch(skel.find_bone("Body"), drop)
+	_replant_feet(feet)
+	var abdomen := skel.find_bone("Abdomen")
+	var torso := _current_global_pose(abdomen)
+	_contact_set_branch(abdomen, Transform3D(Basis(Vector3.RIGHT, 0.12 * low * envelope) * torso.basis, torso.origin))
 
 func _replant_feet(feet: Dictionary) -> void:
 	for side in ["L","R"]:

@@ -83,6 +83,7 @@ class Player extends RefCounted:
 	var buffered_lob_y: = 0.0
 	var buffered_drop_t: = 0.0
 
+	var contact_y := 1.0
 	var hit_side: = "fore"
 
 
@@ -682,6 +683,7 @@ func do_hit(e: Player, kind: String, ai: bool, short_drive: bool = false) -> voi
 		state_t = 0.0
 		ball.serving = false
 		serve_stage = "rally"
+	var contact_h := ball.y
 	var in_spd: = Vector3(ball.vx, ball.vy, ball.vz).length()
 	var stretch: = maxf(0.0, dx - 0.8) + maxf(0.0, dz - 0.8)
 
@@ -944,6 +946,7 @@ func do_hit(e: Player, kind: String, ai: bool, short_drive: bool = false) -> voi
 			var rl: float = e.plant_dir * (0.08 + clampf((e.speed - 2.5) / 4.5, 0.0, 1.0) * 0.1)
 			e.recov_lean = clampf(e.recov_lean + rl, -0.26, 0.26)
 	e.kind = kind
+	e.contact_y = contact_h
 
 
 	e.hit_side = "fore" if ((ball.x < e.x) == e.near) else "back"
