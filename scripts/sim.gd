@@ -1481,6 +1481,15 @@ func _surface_mv() -> float:
 		return 1.04
 	return 1.0
 
+# Primer bote del saque aún sin devolver [mult. altura, retención velocidad]:
+# solo la hierba se diferencia (patina rápido y bajo, +7,7 % de velocidad
+# horizontal tras el bote). Tierra y dura quedan con los valores históricos
+# exactos, y ni el vuelo ni el bote de rally cambian en ninguna superficie.
+func _surface_serve_bounce() -> Array:
+	if surface == "grass":
+		return [0.92, 0.84]
+	return [1.0, 0.78]
+
 func _bounce_factors(s: float) -> Array:
 
 
@@ -1719,8 +1728,9 @@ func step_ball(dt: float) -> void :
 
 
 		if serve_unreturned and ball.bounces == 0:
-			bf[0] = 0.63 + 0.04 * ball.spin
-			bf[1] = 0.78
+			var sv_bf: = _surface_serve_bounce()
+			bf[0] = (0.63 + 0.04 * ball.spin) * sv_bf[0]
+			bf[1] = sv_bf[1]
 		ball.vy = - ball.vy * bf[0]
 		ball.vx *= bf[1]
 		ball.vz *= bf[1]
