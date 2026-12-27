@@ -2124,13 +2124,14 @@ func _run_carry_layer(e, dt: float) -> void:
 	var running: bool = state in GAIT_CLIPS and eff_sp > 1.6
 	var follow_on: bool = _full_stroke_age < 0.90 and _run_stroke_speed > 2.5
 	var ok: bool = running and e.swing <= 0.0 and not has_visual_contact and not follow_on and tennis_contact_weight < 0.35 and celeb_t <= 0.0 and serve_toss < 0.0 and not serve_ready and e.dive_t <= 0.0 and e.getup_t <= 0.0 and not _reposition_arc and not e.wait_serve
-	# Fuera de la carrera se apaga en el acto: el fotograma de contacto y el
-	# golpe son de la capa de contacto, y un residuo de peso movia la raqueta
-	# respecto a la bola (0,59 m de error en una dejada de la CPU).
-	if not ok:
+	# En el fotograma de contacto manda la capa de contacto: cortar en el acto,
+	# porque un residuo de peso movia la raqueta respecto a la bola (0,59 m de
+	# error en un smash de la CPU). Al entrar o salir de la carrera se funde en
+	# ~0,1 s para que el brazo no pegue un salto de 50-70 px en un fotograma.
+	if has_visual_contact:
 		_run_carry_k = 0.0
 		return
-	_run_carry_k = move_toward(_run_carry_k, 0.62, dt * 6.0)
+	_run_carry_k = move_toward(_run_carry_k, 0.62 if ok else 0.0, dt * 6.0)
 	if _run_carry_k <= 0.01:
 		return
 	_receive_ready_arm(_run_carry_k)
