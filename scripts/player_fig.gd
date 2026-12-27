@@ -1419,6 +1419,8 @@ func update_from_sim(e, dt: float) -> void:
 			# con la misma regla de altura que el pase principal.
 			_sync_mocap_feet()
 			_ground_final_pose(eff_sp < 0.4 or state.begins_with("mocap/"))
+	_run_stroke_layer(e, dt)
+	_run_carry_layer(e, dt)
 	_guard_preparation_racket(e)
 	_update_left_bridge()
 	if not _closed_left.visible:
@@ -2026,6 +2028,114 @@ func _layer_moving_stroke(e, k: float) -> void:
 	upper_stroke_weight = smoothstep(0.0, 0.09, e.swing)
 	upper_stroke_clip = sc[0]
 	_layer_upper_rotation(sc[0], tau, upper_stroke_weight)
+
+# Gesto completo en carrera, en el pase FINAL de pose. La capa anterior
+# (_layer_moving_stroke, en _update_pose) quedaba sobrescrita por el pase
+# articulado: de cerca los brazos acababan en otra posicion, pero con la
+# camara de juego no se leia gesto. Aqui la carga culmina antes del
+# contacto, vale cero en el contacto (raqueta y bola sincronizadas) y el
+# seguimiento cruzado y alto se sostiene ~0,5 s antes de soltar, con el
+# tronco girando contra la cadera. Solo pose: piernas
+# en su ciclo de carrera, pies y agarre intactos, simulacion sin tocar.
+var _run_stroke_prev_swing: float = 0.0
+var _run_stroke_speed: float = 0.0
+var _run_stroke_back: bool = false
+
+func _run_rotate(bone_name: String, axis: Vector3, angle: float) -> void:
+	if absf(angle) < 0.001:
+		return
+	var bi: int = skel.find_bone(bone_name)
+	if bi < 0:
+		return
+	var pose: Transform3D = _current_global_pose(bi)
+	_contact_set_branch(bi, Transform3D(Basis(axis, angle) * pose.basis, pose.origin))
+
+func _run_apply(dt: float) -> void:
+	for bi in _pose_overrides:
+		skel.set_bone_global_pose_override(bi, _pose_overrides[bi], 1.0, true)
+	skel.force_update_all_bone_transforms()
+	_place_racket(dt)
+
+func _run_stroke_layer(e, dt: float) -> void:
+	if e.swing > _run_stroke_prev_swing and e.kind in ["drive", "slice", "volley"]:
+		_run_stroke_speed = e.speed
+		_run_stroke_back = _full_stroke_back
+	_run_stroke_prev_swing = e.swing
+	if celeb_t > 0.0 or e.dive_t > 0.0 or e.getup_t > 0.0:
+		return
+	if e.kind in ["serve", "smash"]:
+		return
+	var back: bool = false
+	var load: float = 0.0
+	var follow: float = 0.0
+	if _full_stroke_age < 0.90 and _run_stroke_speed > 2.5:
+		back = _run_stroke_back
+		follow = smoothstep(0.02, 0.18, _full_stroke_age) * (1.0 - smoothstep(0.48, 0.85, _full_stroke_age))
+	elif approach_active and not approach_overhead and e.speed > 2.5 and approach_time < 0.52 and tennis_contact_weight > 0.03:
+		back = _prep_side_back if _prep_side_set else (e.hit_side == "back")
+		load = (1.0 - smoothstep(0.02, 0.30, approach_time)) * smoothstep(0.0, 0.14, approach_time)
+	else:
+		return
+	if load < 0.01 and follow < 0.01:
+		return
+	# m = espejo anatomico del golpe: derecha carga a un lado y acaba
+	# cruzada al otro; el reves, al contrario. s espeja al jugador lejano.
+	var m: float = -1.0 if back else 1.0
+	var s: float = 1.0 if e.near else -1.0
+	var scale: float = 0.75 if e.kind in ["slice", "volley"] else 1.0
+	# Tronco: carga contra el golpe y desenrolla cruzando; el yaw solo no
+	# cruza la raqueta (la desenvuelve), el cruce lo hace el brazo abajo.
+	_run_rotate("Abdomen", Vector3.UP, m * (-0.38 * load + 0.30 * follow) * scale)
+	_run_rotate("Abdomen", Vector3.RIGHT, s * (0.08 * load + 0.06 * follow) * scale)
+	_run_rotate("Neck", Vector3.UP, m * (0.17 * load - 0.14 * follow) * scale)
+	if follow > 0.01:
+		if not back:
+			# Brazo de raqueta cruzando y alto sobre el hombro contrario.
+			# En el reves a dos manos no se alinean los brazos por separado:
+			# separaria el puno izquierdo del mango; cruza el tronco entero.
+			_run_rotate("UpperArm_R", Vector3.UP, -m * 0.28 * follow * scale)
+			_run_apply(dt)
+			_align_bone_dir("UpperArm.R", "LowerArm.R", Vector3(m * 0.80, 0.30, 0.30), 0.22 * follow * scale)
+			_align_bone_dir("LowerArm.R", "Wrist.R", Vector3(m * 0.35, 0.90, -0.30), 0.22 * follow * scale)
+			# Brazo contrario de contrapeso, recogido al costado.
+			_align_bone_dir("UpperArm.L", "LowerArm.L", Vector3(-m * 0.35, -0.55, 0.25), 0.45 * follow)
+	if load > 0.01 and not back:
+		_run_rotate("UpperArm_R", Vector3.UP, -m * 0.20 * load)
+		_run_apply(dt)
+		_align_bone_dir("UpperArm.L", "LowerArm.L", Vector3(m * 0.85, 0.15, -0.35), 0.45 * load)
+	_run_apply(dt)
+	# El puno izquierdo cerrado es un nodo aparte: reanclarlo al mango tras
+	# mover el tronco, o queda flotando donde estaba antes de la capa.
+	if _closed_left != null and _closed_left.visible:
+		var rp: Transform3D = _current_global_pose(racket_hand_idx)
+		var shaft: Vector3 = (rp.basis * grip_basis.y).normalized()
+		_closed_left.position = rp * _fist_center_hand + shaft * 0.095 / CHAR_SCALE
+
+# Carrera y regreso: con el jugador desplazandose, la raqueta viaja delante
+# del cuerpo en el pase FINAL de pose. La capa temprana (_rally_carry_arms)
+# queda parcialmente sobrescrita por el pase articulado, asi que en camara de
+# juego la carrera se leia como braceo generico y el regreso no se distinguia
+# del clip de correr. Solo brazos y tronco: piernas, pies, agarre y simulacion
+# intactos. Se apaga en contacto, golpe, saque, split, desplome y arco de
+# cambio de lado, donde manda otra capa.
+var _run_carry_k: float = 0.0
+
+func _run_carry_layer(e, dt: float) -> void:
+	var running: bool = state in GAIT_CLIPS and eff_sp > 1.6
+	var follow_on: bool = _full_stroke_age < 0.90 and _run_stroke_speed > 2.5
+	var ok: bool = running and e.swing <= 0.0 and not has_visual_contact and not follow_on and tennis_contact_weight < 0.35 and celeb_t <= 0.0 and serve_toss < 0.0 and not serve_ready and e.dive_t <= 0.0 and e.getup_t <= 0.0 and not _reposition_arc and not e.wait_serve
+	# Fuera de la carrera se apaga en el acto: el fotograma de contacto y el
+	# golpe son de la capa de contacto, y un residuo de peso movia la raqueta
+	# respecto a la bola (0,59 m de error en una dejada de la CPU).
+	if not ok:
+		_run_carry_k = 0.0
+		return
+	_run_carry_k = move_toward(_run_carry_k, 0.62, dt * 6.0)
+	if _run_carry_k <= 0.01:
+		return
+	_receive_ready_arm(_run_carry_k)
+	_run_apply(dt)
+
 
 func _layer_upper_rotation(clip: String, tau: float, weight: float) -> void:
 	if not ap.has_animation(clip) or weight <= 0.0:
