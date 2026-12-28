@@ -1621,6 +1621,10 @@ func _update_pose(e, dt: float) -> void:
 		target_sp = _reposition_velocity.length()
 		if _reposition_age >= _reposition_duration:
 			repositioning = false
+			# El arco es solo el paseo del cambio de lado. Si se queda a
+			# verdadero, la condicion `not _reposition_arc` apaga los brazos
+			# de carrera para el resto del partido.
+			_reposition_arc = false
 	else:
 		position = target_pos
 		_reposition_velocity = Vector3.ZERO
