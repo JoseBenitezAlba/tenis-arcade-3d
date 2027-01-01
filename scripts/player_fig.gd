@@ -3094,11 +3094,23 @@ func _apply_low_contact_pose(e) -> void:
 	var envelope := clampf(1.0 - absf(phase - 0.47) / 0.53, 0.0, 1.0)
 	if envelope <= 0.001:
 		return
+	var drop_m := (0.04 + 0.06 * low) * envelope * smoothstep(0.0, 0.16, low)
+	var drop := skel.global_transform.basis.inverse() * Vector3(0.0, -drop_m, 0.0)
+	# Si la pierna ya esta estirada, bajar la pelvis obligaria a arrastrar el
+	# pie: la IK no llega al tobillo que dejo la animacion y la suela se hunde
+	# en la pista. En ese fotograma no hay flexion posible con los pies
+	# clavados, asi que la pose se queda como esta.
+	for side in ["L", "R"]:
+		var hip_b: int = skel.find_bone("UpperLeg_" + side)
+		var knee_b: int = skel.find_bone("LowerLeg_" + side)
+		var foot_b: int = skel.find_bone("Foot_" + side)
+		var leg_max: float = _skin_bind[hip_b].origin.distance_to(_skin_bind[knee_b].origin) + _skin_bind[knee_b].origin.distance_to(_skin_bind[foot_b].origin) - 0.008
+		var hip_after: Vector3 = _current_global_pose(hip_b).origin + drop
+		if hip_after.distance_to(_current_global_pose(foot_b).origin) > leg_max - 0.002:
+			return
 	var feet: Dictionary = {}
 	for side in ["L", "R"]:
 		feet[side] = _current_global_pose(skel.find_bone("Foot_" + side))
-	var drop_m := (0.04 + 0.06 * low) * envelope * smoothstep(0.0, 0.16, low)
-	var drop := skel.global_transform.basis.inverse() * Vector3(0.0, -drop_m, 0.0)
 	_contact_shift_branch(skel.find_bone("Body"), drop)
 	_replant_feet(feet)
 	var abdomen := skel.find_bone("Abdomen")
