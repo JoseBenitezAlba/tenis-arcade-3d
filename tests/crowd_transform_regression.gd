@@ -6,6 +6,8 @@ func run():
   print("SKIP crowd transforms require a rendering backend, not the dummy renderer");quit();return
  var c=CrowdFX.new();root.add_child(c);c.build()
  var checked:int=0
+ var hidden:int=0
+ var hidden_seats:Array[int]=[]
  for frame in 180:
   c.force_ovation=frame>=60 and frame<120;c.sil_t=1.0 if frame>=120 else 0.0
   c.ball_pos=Vector3(sin(frame*.03)*5,1,cos(frame*.03)*11+11)
@@ -22,6 +24,14 @@ func run():
    if c.empty[i]:
     for mm in [c.mm_body,c.mm_head,c.mm_legs,c.mm_cap]:assert(mm.multimesh.get_instance_transform(i).basis.determinant()==0.0)
     continue
+   # Los asientos que la cámara tapa a propósito (banda entre la cámara y la
+   # pista, ver CrowdFX._hide_for_cam) se quedan a cero: no se comparan con
+   # la fórmula, se comprueba que siguen ocultos.
+   if c.cam_hidden[i]:
+    for mm in [c.mm_body,c.mm_head,c.mm_legs,c.mm_cap]:assert(mm.multimesh.get_instance_transform(i).basis.determinant()==0.0)
+    if not hidden_seats.has(i):hidden_seats.append(i)
+    hidden+=1
+    continue
    var p:Vector3=c.base_pos[i]+Vector3(0,.13,0)
    var y:float=0.0
    if c.sil_t>0 and not ova:y=-.05
@@ -35,5 +45,12 @@ func run():
     print("FAIL body frame=",frame," seat=",i," expected=",body," got=",c.mm_body.multimesh.get_instance_transform(i)," delta=",c.mm_body.multimesh.get_instance_transform(i).origin-body.origin);quit(1);return
    assert(c.mm_legs.multimesh.get_instance_transform(i).is_equal_approx(legs))
    checked+=2
- print("PASS crowd cached transforms checked=",checked," states=normal/ovation/silence variable_dt")
+ # Al quitar la banda oculta (cámara en el centro de la pista) los asientos
+ # tapados tienen que volver a escribirse, no quedarse a cero.
+ c.cam_z=0.0
+ for k in 3:c.update(.05,0.0)
+ for i in hidden_seats:
+  assert(not c.cam_hidden[i])
+  assert(c.mm_body.multimesh.get_instance_transform(i).basis.determinant()!=0.0)
+ print("PASS crowd cached transforms checked=",checked," hidden_checks=",hidden," hidden_seats=",hidden_seats.size()," revived=",hidden_seats.size()," states=normal/ovation/silence variable_dt")
  c.free();quit()
